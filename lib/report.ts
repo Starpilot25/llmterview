@@ -1,0 +1,133 @@
+// Turns transcripts + analyzer output into the saved Report. Pure (no server imports) so the offline
+// rerun script can use exactly the same logic (spec D2).
+import { countFillers, fillerFlagged, lengthFlagged, lengthMax, perMinute, quoteAppearsIn, startFlagged } from "./measures";
+import type { ReportInputGroup } from "./prompts";
+import type { Report, ReportAnswer, ReportFix, Turn, TurnMeasures } from "./types";
+
+export function answeredTurns(turns: Turn[]) {
+  return turns.filter((t) => (t.answerTranscript ?? "").trim().length > 0);
+}
+
+export function buildReportInput(plannedQuestions: string[], turns: Turn[]): ReportInputGroup[] {
+  const answered = answeredTurns(turns);
+  const byMain = new Map<number, Turn[]>();
+  for (const t of answered) {
+    const arr = byMain.get(t.mainIndex) ?? [];
+    arr.push(t);
+    byMain.set(t.mainIndex, arr);
+  }
+  return [...byMain.keys()]
+    .sort((a, b) => a - b)
+    .map((mainIndex, i) => {
+      const ts = byMain.get(mainIndex)!.sort((a, b) => a.order - b.order);
+      const main = ts.find((t) => t.kind === "question");
+      return {
+        answerNumber: i + 1,
+        question: main?.text ?? plannedQuestions[mainIndex] ?? "",
+        turns: ts.map((t) => ({
+          turnId: t.id,
+          kind: t.kind,
+          text: t.text,
+          transcript: t.answerTranscript ?? "",
+          answerLengthSec: t.answerLengthSec ?? null,
+          timeToStartSec: t.timeToStartSec ?? null,
+          fillerCountWithoutLike: countFillers(t.answerWords ?? []).total,
+        })),
+      };
+    });
+}
+
+interface RawTurn {
+  turnId: string;
+  likeFillerCount?: number;
+  rambling?: boolean;
+  ramblingQuote?: string | null;
+  ramblingReason?: string | null;
+}
+interface RawAnswer {
+  answerNumber: number;
+  note: string;
+  quote: string;
+  turns?: RawTurn[];
+}
+interface RawReport {
+  answers: RawAnswer[];
+  fixes: { answerNumber: number; text: string }[];
+}
+
+/**
+ * Validates the analyzer's JSON. Throws (so the call is retried or the user sees Retry) rather than
+ * saving a report that breaks the spec: every answer needs a note and a real quote; exactly 3 fixes.
+ */
+export function validateRawReport(groups: ReportInputGroup[]) {
+  return (x: unknown): RawReport => {
+    const r = x as RawReport;
+    if (!r || !Array.isArray(r.answers) || !Array.isArray(r.fixes)) throw new Error("Report JSON missing fields");
+    for (const g of groups) {
+      const a = r.answers.find((y) => Number(y.answerNumber) === g.answerNumber);
+      if (!a || typeof a.note !== "string" || !a.note.trim()) throw new Error(`No note for answer ${g.answerNumber}`);
+      const all = g.turns.map((t) => t.transcript).join(" ");
+      if (typeof a.quote !== "string" || !quoteAppearsIn(a.quote, all)) {
+        throw new Error(`Quote for answer ${g.answerNumber} is not in the transcript`);
+      }
+    }
+    if (r.fixes.length < 3) throw new Error("Fewer than 3 fixes");
+    for (const f of r.fixes.slice(0, 3)) {
+      if (typeof f.text !== "string" || !f.text.trim()) throw new Error("Empty fix");
+      if (!groups.some((g) => g.answerNumber === Number(f.answerNumber))) throw new Error("Fix points to an answer that doesn't exist");
+    }
+    return r;
+  };
+}
+
+export function assembleReport(
+  interviewId: string,
+  turns: Turn[],
+  groups: ReportInputGroup[],
+  raw: RawReport,
+  meta: { promptVersion: string; model: string },
+): Report {
+  const byId = new Map(turns.map((t) => [t.id, t]));
+  const answers: ReportAnswer[] = groups.map((g) => {
+    const a = raw.answers.find((y) => Number(y.answerNumber) === g.answerNumber)!;
+    const measures: TurnMeasures[] = g.turns.map((gt) => {
+      const t = byId.get(gt.turnId)!;
+      const rt = a.turns?.find((x) => x.turnId === gt.turnId);
+      const like = Math.max(0, Math.min(200, Math.round(Number(rt?.likeFillerCount ?? 0)) || 0));
+      const { total, breakdown } = countFillers(t.answerWords ?? [], like);
+      const pm = perMinute(total, t.answerLengthSec);
+      let ramblingQuote = rt?.rambling ? (rt.ramblingQuote ?? null) : null;
+      if (ramblingQuote && !quoteAppearsIn(ramblingQuote, gt.transcript)) ramblingQuote = null;
+      return {
+        turnId: t.id,
+        kind: t.kind,
+        fillerCount: total,
+        fillerPerMin: pm,
+        fillerFlagged: fillerFlagged(pm),
+        fillerBreakdown: breakdown,
+        answerLengthSec: t.answerLengthSec ?? null,
+        lengthFlagged: lengthFlagged(t.answerLengthSec, t.limitSec),
+        lengthMaxSec: lengthMax(t.limitSec),
+        rambling: Boolean(rt?.rambling),
+        ramblingQuote,
+        ramblingReason: rt?.rambling ? (rt.ramblingReason ?? null) : null,
+        timeToStartSec: t.timeToStartSec ?? null,
+        startFlagged: startFlagged(t.timeToStartSec),
+      };
+    });
+    return { mainIndex: byId.get(g.turns[0].turnId)!.mainIndex, question: g.question, note: a.note.trim(), quote: a.quote.trim(), turns: measures };
+  });
+  const fixes: ReportFix[] = raw.fixes.slice(0, 3).map((f) => ({ text: f.text.trim(), answerNumber: Number(f.answerNumber) }));
+  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes };
+}
+
+export function reportSummary(report: Report) {
+  const turns = report.answers.flatMap((a) => a.turns);
+  const totalSec = turns.reduce((s, t) => s + (t.answerLengthSec ?? 0), 0);
+  const totalFill = turns.reduce((s, t) => s + t.fillerCount, 0);
+  return {
+    fillerPerMin: perMinute(totalFill, totalSec),
+    avgAnswerSec: turns.length ? Math.round(totalSec / turns.length) : null,
+    answers: report.answers.length,
+  };
+}

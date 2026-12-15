@@ -1,0 +1,513 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Icon } from "@/components/Icon";
+import { api, Banner, ConfirmDialog } from "@/components/ui";
+import { currentMic, getMic, isAudioUnlocked, playAudio, startRecording, unlockAudio, type Recording } from "@/lib/client/audio";
+import { formatDuration } from "@/lib/measures";
+import { ANSWER_MAX_SEC } from "@/lib/types";
+import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
+
+const WARN_BEFORE_SEC = 30;
+
+interface PTurn {
+  id: string;
+  order: number;
+  kind: "question" | "followup";
+  mainIndex: number;
+  text: string;
+}
+
+type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
+
+type SubmitRes = { kind: "empty" } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
+
+export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
+  const { interviewId: id, numQuestions } = props;
+  const settings = props.settings ?? DEFAULT_SETTINGS;
+  const router = useRouter();
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [turn, setTurn] = useState<PTurn | null>(props.initialTurn);
+  const [notice, setNotice] = useState<{ kind: "warn" | "error" | "info"; text: string } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [finalText, setFinalText] = useState("");
+  const [interim, setInterim] = useState("");
+  const [liveNote, setLiveNote] = useState<string | null>(null);
+  const [hideTranscript, setHideTranscript] = useState(settings.focusMode);
+  const [limit, setLimit] = useState(ANSWER_MAX_SEC);
+  const limitRef = useRef(ANSWER_MAX_SEC);
+  const extensions = useRef(0);
+  const [cam, setCam] = useState<"off" | "on" | "hidden" | "error">("off");
+  const camStream = useRef<MediaStream | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [level, setLevel] = useState(0);
+  const [fatal, setFatal] = useState<string | null>(null);
+
+  const rec = useRef<Recording | null>(null);
+  const player = useRef<{ stop: () => void } | null>(null);
+  const timer = useRef<number | null>(null);
+  const startAt = useRef(0);
+  const finished = useRef(false);
+  const busy = useRef(false);
+  const autoSubmitRef = useRef<() => void>(() => {});
+  const transcriptRef = useRef<HTMLDivElement>(null);
+
+  const startCamera = useCallback(async () => {
+    if (!settings.cameraSelfView || camStream.current) return;
+    try {
+      camStream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 } }, audio: false });
+      setCam("on");
+    } catch {
+      setCam("error");
+    }
+  }, [settings.cameraSelfView]);
+  const stopCamera = () => {
+    camStream.current?.getTracks().forEach((tr) => tr.stop());
+    camStream.current = null;
+  };
+  useEffect(() => {
+    if (cam === "on" && videoRef.current && camStream.current) {
+      videoRef.current.srcObject = camStream.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cam]);
+
+  const clearTimer = () => {
+    if (timer.current) window.clearInterval(timer.current);
+    timer.current = null;
+  };
+
+  // Heartbeat + tab-close handling (spec: connection lost or tab closed => ended early)
+  useEffect(() => {
+    const hb = window.setInterval(() => {
+      if (!finished.current) fetch(`/api/interviews/${id}/heartbeat`, { method: "POST", keepalive: true }).catch(() => {});
+    }, 30000);
+    const onHide = () => {
+      if (!finished.current) navigator.sendBeacon?.(`/api/interviews/${id}/end?reason=abandoned`);
+    };
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.clearInterval(hb);
+      window.removeEventListener("pagehide", onHide);
+    };
+  }, [id]);
+
+  useEffect(() => {
+    if (transcriptRef.current) transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+  }, [finalText, interim]);
+
+  /** The spec's failure rule: say so in plain words, retry once, then save as failed. */
+  const withRetry = useCallback(
+    async <T,>(what: string, fn: () => Promise<{ ok: true; data: T } | { ok: false; status: number; error: string; code?: string }>): Promise<T | null> => {
+      let r = await fn();
+      if (r.ok) return r.data;
+      const retryable = r.code === "ai" || r.code === "network" || r.code === "server" || r.status >= 500 || r.status === 0;
+      if (!retryable) {
+        if (r.code === "ended" || r.code === "stale_turn") {
+          finished.current = true;
+          router.replace(`/interviews/${id}`);
+          return null;
+        }
+        setFatal(r.error);
+        setPhase("error");
+        return null;
+      }
+      setNotice({ kind: "warn", text: `${r.error} Trying again…` });
+      r = await fn();
+      if (r.ok) {
+        setNotice(null);
+        return r.data;
+      }
+      // Second failure: save as failed with what was captured
+      finished.current = true;
+      rec.current?.cancel();
+      player.current?.stop();
+      clearTimer();
+      await api(`/api/interviews/${id}/fail`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: `${what}: ${r.code === "network" ? "connection problem" : "AI service error or timeout"}` }),
+      });
+      setNotice(null);
+      setPhase("failed");
+      return null;
+    },
+    [id, router],
+  );
+
+  const listen = useCallback(async () => {
+    const mic = currentMic();
+    if (!mic) {
+      setPhase("gate");
+      return;
+    }
+    setFinalText("");
+    setInterim("");
+    setLiveNote(null);
+    setElapsed(0);
+    limitRef.current = ANSWER_MAX_SEC;
+    extensions.current = 0;
+    setLimit(ANSWER_MAX_SEC);
+    const tok = await api<{ token: string }>(`/api/interviews/${id}/live-token`, { method: "POST" });
+    try {
+      rec.current = await startRecording(mic, tok.ok ? tok.data.token : null, {
+        onTranscript: (f, i) => {
+          setFinalText(f);
+          setInterim(i);
+        },
+        onLiveError: (m) => setLiveNote(m),
+      });
+    } catch {
+      setFatal("We couldn't start recording. Check that your microphone is still connected, then reload this page.");
+      setPhase("error");
+      return;
+    }
+    startAt.current = performance.now();
+    setPhase("listening");
+    clearTimer();
+    timer.current = window.setInterval(() => {
+      const s = (performance.now() - startAt.current) / 1000;
+      setElapsed(s);
+      if (s >= limitRef.current) autoSubmitRef.current();
+    }, 250);
+  }, [id]);
+
+  const speak = useCallback(
+    async (t: PTurn) => {
+      setTurn(t);
+      setPhase("speaking");
+      const bytes = await withRetry<ArrayBuffer>("Interviewer voice", async () => {
+        try {
+          const res = await fetch(`/api/interviews/${id}/turns/${t.id}/audio?kind=question`);
+          if (!res.ok) {
+            const j = await res.json().catch(() => ({}));
+            return { ok: false as const, status: res.status, error: j.error ?? "The interviewer's voice didn't load.", code: j.code };
+          }
+          return { ok: true as const, data: await res.arrayBuffer() };
+        } catch {
+          return { ok: false as const, status: 0, error: "Connection problem while loading the question.", code: "network" };
+        }
+      });
+      if (!bytes || finished.current) return;
+      try {
+        const p = playAudio(bytes, setLevel);
+        player.current = p;
+        await p.done;
+      } catch {
+        setNotice({ kind: "info", text: "The question audio couldn't play on this device. Read the question above and answer when you're ready." });
+      }
+      player.current = null;
+      if (!finished.current) await listen();
+    },
+    [id, listen, withRetry],
+  );
+
+  const goToReport = useCallback(() => {
+    finished.current = true;
+    stopCamera();
+    router.replace(`/interviews/${id}?new=1`);
+  }, [id, router]);
+
+  const submit = useCallback(
+    async (opts: { auto?: boolean; endAfter?: boolean } = {}) => {
+      if (busy.current || !rec.current || !turn) return;
+      busy.current = true;
+      clearTimer();
+      const r = rec.current;
+      rec.current = null;
+      setPhase(opts.endAfter ? "ending" : "processing");
+      const { blob, mime, seconds, liveSeconds } = await r.stop();
+      const res = await withRetry<SubmitRes>(opts.endAfter ? "Saving your last answer" : "Next question", () => {
+        const fd = new FormData();
+        fd.append("audio", blob, `answer.${mime.includes("mp4") ? "m4a" : "webm"}`);
+        fd.append("recordingSec", String(seconds));
+        fd.append("liveSec", String(liveSeconds));
+        fd.append("autoSubmitted", String(!!opts.auto));
+        fd.append("endAfter", String(!!opts.endAfter));
+        fd.append("extensions", String(extensions.current));
+        return api<SubmitRes>(`/api/interviews/${id}/turns/${turn.id}/answer`, { method: "POST", body: fd });
+      });
+      busy.current = false;
+      if (!res) return;
+      if (res.kind === "empty") {
+        if (opts.endAfter) {
+          await api(`/api/interviews/${id}/end`, { method: "POST" });
+          goToReport();
+          return;
+        }
+        // Spec: nothing was transcribed => ask to repeat; never move on with an empty answer
+        setNotice({ kind: "warn", text: "We didn't catch anything in that answer. Please answer the question again. Recording has restarted." });
+        await listen();
+        return;
+      }
+      setNotice(opts.auto ? { kind: "info", text: `Time's up for that answer (${formatDuration(limitRef.current)}), so it was submitted automatically.` } : null);
+      if (res.kind === "done") {
+        goToReport();
+        return;
+      }
+      await speak(res.turn);
+    },
+    [goToReport, id, listen, speak, turn, withRetry],
+  );
+
+  useEffect(() => {
+    autoSubmitRef.current = () => submit({ auto: true });
+  }, [submit]);
+
+  // Start (or resume after the gate)
+  const begin = useCallback(async () => {
+    if (!props.initialTurn) {
+      setFatal("This interview has no questions yet. Go back and start a new one.");
+      setPhase("error");
+      return;
+    }
+    if (props.lastAnswered) {
+      setFatal("This interview can't continue from here. Your answers are saved.");
+      setPhase("error");
+      return;
+    }
+    await speak(props.initialTurn);
+  }, [props.initialTurn, props.lastAnswered, speak]);
+
+  useEffect(() => {
+    if (isAudioUnlocked() && currentMic()) {
+      startCamera();
+      begin();
+    } else setPhase("gate");
+    return () => {
+      stopCamera();
+      clearTimer();
+      rec.current?.cancel();
+      player.current?.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const endInterview = async () => {
+    setConfirmEnd(false);
+    if (phase === "listening") {
+      await submit({ endAfter: true });
+      return;
+    }
+    player.current?.stop();
+    finished.current = true;
+    setPhase("ending");
+    await api(`/api/interviews/${id}/end`, { method: "POST" });
+    goToReport();
+  };
+
+  const qNum = (turn?.mainIndex ?? 0) + 1;
+  const warn = phase === "listening" && elapsed >= limit - WARN_BEFORE_SEC;
+  const remaining = Math.max(0, limit - elapsed);
+  const addTime = () => {
+    extensions.current += 1;
+    limitRef.current += EXTRA_TIME_SEC;
+    setLimit(limitRef.current);
+  };
+
+  if (phase === "gate") {
+    return (
+      <main className="page narrow" style={{ paddingTop: "12vh" }}>
+        <div className="card stack" style={{ textAlign: "center", alignItems: "center" }}>
+          <div className="orb" />
+          <h1>Ready when you are</h1>
+          <p className="muted">The interviewer will speak first. Make sure your sound is on.</p>
+          <button
+            className="btn btn-filled btn-lg"
+            onClick={async () => {
+              await unlockAudio();
+              const m = await getMic();
+              if (!m.ok) {
+                setFatal("We can't reach your microphone. Allow microphone access for this site, then reload the page.");
+                setPhase("error");
+                return;
+              }
+              setPhase("loading");
+              startCamera();
+              begin();
+            }}
+          >
+            <Icon name="play" />
+            Begin
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (phase === "failed") {
+    return (
+      <main className="page narrow" style={{ paddingTop: "10vh" }}>
+        <div className="card stack">
+          <h1>The interview couldn&apos;t continue</h1>
+          <Banner kind="error">
+            The AI service failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. A failed interview doesn&apos;t count toward your daily limit.
+          </Banner>
+          <div className="row">
+            <a className="btn btn-filled" href="/setup">
+              Start a new interview
+            </a>
+            <a className="btn btn-text" href={`/interviews/${id}`}>
+              See what was saved
+            </a>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (phase === "error") {
+    return (
+      <main className="page narrow" style={{ paddingTop: "10vh" }}>
+        <div className="card stack">
+          <h1>Something went wrong</h1>
+          <Banner kind="error">{fatal}</Banner>
+          <div className="row">
+            <a className="btn btn-filled" href={`/interviews/${id}`}>
+              Open this interview
+            </a>
+            <a className="btn btn-text" href="/history">
+              History
+            </a>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const status =
+    phase === "speaking"
+      ? { title: "Interviewer is speaking", sub: "Listen to the question" }
+      : phase === "listening"
+        ? { title: "Listening to you", sub: settings.focusMode ? "Take your time." : `You are speaking, ${formatDuration(elapsed)} so far` }
+        : phase === "processing"
+          ? { title: "Interviewer is thinking", sub: "One moment…" }
+          : phase === "ending"
+            ? { title: "Wrapping up", sub: "Saving your answers…" }
+            : { title: "Getting ready", sub: "Loading the first question…" };
+
+  return (
+    <main className="page narrow" style={{ paddingTop: 20 }}>
+      <div className="row" style={{ marginBottom: 14 }}>
+        <span className="chip info">
+          Question {qNum} of {numQuestions}
+        </span>
+        {turn?.kind === "followup" ? <span className="chip">Follow-up</span> : null}
+        {props.targetRole ? <span className="chip">{props.targetRole}</span> : null}
+        <span className="spacer" />
+        <button className="btn btn-danger-text btn-sm" onClick={() => setConfirmEnd(true)} disabled={phase === "processing" || phase === "ending" || phase === "loading"}>
+          End interview
+        </button>
+      </div>
+
+      <div className="stack">
+        <section className="card stack">
+          <div className="orb-wrap" style={cam === "on" ? { display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 24 } : undefined}>
+            <div
+              className={`orb ${phase === "speaking" ? "speaking" : phase === "listening" ? "listening" : phase === "processing" || phase === "ending" || phase === "loading" ? "thinking" : ""}`}
+              style={{ ["--lvl" as string]: phase === "speaking" ? level : 0 }}
+            />
+            {cam === "on" ? (
+              <div className="selfview">
+                <video ref={videoRef} muted playsInline autoPlay aria-label="Your camera (not recorded)" />
+                <span className="sv-label">You · not recorded</span>
+              </div>
+            ) : null}
+          </div>
+          {settings.cameraSelfView && cam !== "off" ? (
+            <div className="row" style={{ justifyContent: "center" }}>
+              {cam === "error" ? (
+                <span className="muted small">Your camera isn&apos;t available, so self-view is off. The interview continues normally.</span>
+              ) : (
+                <button type="button" className="btn btn-text btn-sm" onClick={() => setCam(cam === "on" ? "hidden" : "on")} aria-pressed={cam === "on"}>
+                  <Icon name="camera" size={18} />
+                  {cam === "on" ? "Hide camera" : "Show camera"}
+                </button>
+              )}
+            </div>
+          ) : null}
+          <div style={{ textAlign: "center" }}>
+            <p style={{ fontSize: 18, fontWeight: 650 }}>{status.title}</p>
+            <p className={`muted ${phase === "listening" ? "timer" : ""}`} aria-hidden={phase === "listening" ? true : undefined}>
+              {status.sub}
+            </p>
+          </div>
+          {turn ? <h1 className="question-text" style={{ textAlign: "center" }}>{turn.text}</h1> : <div className="progress"><i /></div>}
+          {/* One short announcement per phase change, so screen readers aren't interrupted by the ticking timer (WCAG 4.1.3). */}
+          <p className="sr-only" role="status" aria-live="polite">
+            {phase === "speaking" && turn ? `Question ${qNum}${turn.kind === "followup" ? ", follow-up" : ""}: ${turn.text}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
+          </p>
+        </section>
+
+        {notice ? <Banner kind={notice.kind}>{notice.text}</Banner> : null}
+        {warn ? (
+          <Banner kind="warn">
+            <div className="row" style={{ gap: 10 }}>
+              <span>
+                <strong>Less than 30 seconds left</strong> <span aria-hidden="true">({Math.ceil(remaining)}s)</span>. {settings.extraTimeButton ? "Wrap up, or add more time." : `Start wrapping up. The answer is submitted automatically at ${formatDuration(limit)}.`}
+              </span>
+              {settings.extraTimeButton ? (
+                <button type="button" className="btn btn-filled btn-sm" onClick={addTime}>
+                  +2 minutes
+                </button>
+              ) : null}
+            </div>
+          </Banner>
+        ) : null}
+
+        <section className="card stack" aria-labelledby="lt">
+          <div className="row">
+            <h2 id="lt" style={{ fontSize: 17 }}>Live transcript</h2>
+            <span className="spacer" />
+            <button className="btn btn-text btn-sm" onClick={() => setHideTranscript((h) => !h)} aria-pressed={hideTranscript}>
+              <Icon name={hideTranscript ? "visibility" : "visibilityOff"} size={18} />
+              {hideTranscript ? "Show" : "Hide"}
+            </button>
+          </div>
+          {!hideTranscript ? (
+            <div className="transcript-box" ref={transcriptRef}>
+              {phase === "listening" || finalText || interim ? (
+                finalText || interim ? (
+                  <>
+                    {finalText} <span className="interim">{interim}</span>
+                  </>
+                ) : (
+                  <span className="muted">Start speaking whenever you&apos;re ready…</span>
+                )
+              ) : (
+                <span className="muted">Your words will appear here while you answer.</span>
+              )}
+            </div>
+          ) : (
+            <p className="muted small">Transcript hidden. You&apos;re still being recorded.</p>
+          )}
+          {liveNote && phase === "listening" ? <p className="muted small">{liveNote}</p> : null}
+        </section>
+
+        <div className="row" style={{ justifyContent: "center" }}>
+          <button className="btn btn-filled btn-lg" onClick={() => submit()} disabled={phase !== "listening"} style={{ minWidth: 240 }}>
+            {phase === "processing" ? <span className="spinner" /> : <Icon name="check" />}
+            Done answering
+          </button>
+        </div>
+        <p className="muted small" style={{ textAlign: "center" }}>
+          Pausing never ends your turn. Take your time to think. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
+        </p>
+      </div>
+
+      <ConfirmDialog
+        open={confirmEnd}
+        title="End the interview now?"
+        confirmLabel="End interview"
+        danger
+        onCancel={() => setConfirmEnd(false)}
+        onConfirm={endInterview}
+      >
+        {phase === "listening"
+          ? "The answer you're giving now will be saved, and you'll get a report on the answers you've given."
+          : "You'll get a report on the answers you've given so far."}
+      </ConfirmDialog>
+    </main>
+  );
+}

@@ -1,0 +1,9 @@
+rules_version = '2';
+// Audio is never publicly reachable (spec P2). The server streams it only to the owner, Team and Instructor accounts.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

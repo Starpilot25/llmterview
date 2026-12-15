@@ -1,0 +1,152 @@
+// Shared data shapes. Every record in the spec's "History and saved data" table maps to one of these.
+
+export type Role = "user" | "team" | "instructor";
+export type Length = "short" | "standard";
+export type InterviewStatus = "in_progress" | "completed" | "ended_early" | "failed";
+export type TurnKind = "question" | "followup";
+export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report";
+
+export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
+export const FOLLOWUPS_PER_QUESTION = 1; // see DECISIONS.md #6
+export const DAILY_CAP = 3;
+export const ANSWER_WARN_SEC = 150; // 2:30
+export const ANSWER_MAX_SEC = 180; // 3:00
+
+export interface Account {
+  uid: string;
+  googleSub: string;
+  email: string;
+  name: string;
+  picture?: string | null;
+  firstSignInAt: string; // ISO
+  noticeAcceptedAt: string | null;
+  timezone?: string | null;
+  settings?: import("./settings").UserSettings;
+}
+
+export interface Word {
+  w: string; // punctuated word as transcribed
+  start: number; // seconds from start of the answer recording
+  end: number;
+}
+
+export interface Turn {
+  id: string; // "t00", "t01", ...
+  order: number;
+  kind: TurnKind;
+  mainIndex: number; // 0-based index of the main question this belongs to
+  text: string; // question or follow-up as spoken
+  createdAt: string;
+  questionAudioPath?: string | null;
+  answerTranscript?: string | null;
+  answerWords?: Word[] | null;
+  answerAudioPath?: string | null;
+  answerAudioMime?: string | null;
+  recordingSec?: number | null; // question end -> Done answering
+  timeToStartSec?: number | null; // question end -> first word
+  answerLengthSec?: number | null; // first word -> Done answering
+  answeredAt?: string | null;
+  autoSubmitted?: boolean; // turn ended by the time limit
+  limitSec?: number | null; // the answer's time limit, including any "+2 minutes" extensions
+  extensions?: number | null;
+}
+
+export interface Interview {
+  id: string;
+  ownerUid: string;
+  ownerEmail: string;
+  ownerName: string;
+  targetRole: string | null;
+  length: Length;
+  numQuestions: number;
+  plannedQuestions: string[];
+  startedAt: string;
+  endedAt: string | null;
+  lastActivityAt: string;
+  status: InterviewStatus;
+  failureReason: string | null;
+  deletedByUser: boolean;
+  deletedAt: string | null;
+  timezone: string;
+  dayKey: string; // YYYY-MM-DD in the user's time zone, for the daily cap
+  turnCount: number;
+  reportStatus: "none" | "pending" | "ready" | "error";
+  reportError: string | null;
+  aiCostUsd: number;
+  summary: { fillerPerMin: number | null; avgAnswerSec: number | null; answers: number } | null;
+}
+
+export interface TurnMeasures {
+  turnId: string;
+  kind: TurnKind;
+  fillerCount: number;
+  fillerPerMin: number | null;
+  fillerFlagged: boolean;
+  fillerBreakdown: Record<string, number>;
+  answerLengthSec: number | null;
+  lengthFlagged: boolean;
+  lengthMaxSec: number; // flagged above this (2/3 of the answer's limit; 2:00 at the default 3:00)
+  rambling: boolean;
+  ramblingQuote: string | null;
+  ramblingReason: string | null;
+  timeToStartSec: number | null;
+  startFlagged: boolean;
+}
+
+export interface ReportAnswer {
+  mainIndex: number;
+  question: string;
+  note: string;
+  quote: string;
+  turns: TurnMeasures[];
+}
+
+export interface ReportFix {
+  text: string;
+  answerNumber: number; // 1-based
+}
+
+export interface Report {
+  interviewId: string;
+  createdAt: string;
+  promptVersion: string;
+  model: string;
+  answers: ReportAnswer[];
+  fixes: ReportFix[];
+}
+
+export interface Rating {
+  interviewId: string;
+  score: number;
+  comment: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiCallLog {
+  id?: string;
+  interviewId: string | null;
+  uid: string | null;
+  step: AiStep;
+  promptVersion: string | null;
+  model: string;
+  input: string;
+  output: string | null;
+  responseMs: number;
+  costUsd: number;
+  error: string | null;
+  createdAt: string;
+}
+
+export function statusLabel(i: Pick<Interview, "status">): string {
+  switch (i.status) {
+    case "completed":
+      return "Completed";
+    case "ended_early":
+      return "Ended early";
+    case "failed":
+      return "Failed";
+    default:
+      return "In progress";
+  }
+}
