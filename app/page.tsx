@@ -124,7 +124,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
             <li className="glass">Replay every answer later</li>
           </ul>
           <p className="lp-foot muted small">
-            For practice. It doesn&apos;t replace a real interviewer. Your voice and transcripts are saved so you can review them; you&apos;ll see the full recording notice before you start.
+            For practice. It doesn&apos;t replace a real interviewer. Your voice and transcripts are saved so you can review them; you&apos;ll see the full recording notice before you start. <a href="/privacy">Privacy</a>
           </p>
         </main>
       </div>

@@ -27,7 +27,7 @@ Built from `AI_Interview_Simulator_v1_Spec.md` for the class project.
 ## Architecture
 
 ```
-Browser (Next.js client)                     Server (Next.js route handlers on Vercel)
+Browser (Next.js client)                     Server (Next.js route handlers on Render)
   Setup: getUserMedia + level meter    ───▶  /api/interviews        cap check (transaction) → Claude Haiku writes questions
   Interview: plays question MP3        ◀───  /api/.../audio         Deepgram Aura-2 TTS, stored in Cloud Storage
   records answer (MediaRecorder)       ───▶  /api/.../answer        store audio → Deepgram Nova-3 (filler_words, word times)
