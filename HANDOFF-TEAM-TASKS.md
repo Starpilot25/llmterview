@@ -201,3 +201,9 @@ Team accounts should still see the tone and injection labels. **Please check tha
 | 4. Why A used the fallback follow-up | Dec 16 | A bug, now fixed | The AI log says "Follow-up rejected twice (not a question; not a question)". The model wrote "You said you fixed the order in ten minutes. Walk me through what you did…", a good follow-up with no question mark. Request-style follow-ups now pass (DECISIONS #54, with a regression test). The quoted insult wasn't the cause. |
 
 Also done on Dec 16 by Yonatan's session, approved by Yonatan: a failed interview refunds the daily slot only when an AI error was logged for it, so a user can no longer mark their own interview failed to get the slot back (DECISIONS #52). Your time-zone, camera and team-only-labels fixes (#49–51) were kept as you wrote them. Decisions A–F and the items under "Failed or weak" (slow replies, Hebrew words, doubled scolding, insults quoted in the report) are still open.
+
+## Notes from Yonatan's session, Dec 16 afternoon
+
+- The suite on `4554583` (your language rules, 40 cases) scored **39/40**. The failure was `fu-nonsense`: "You mentioned the ladder…" built on the gibberish, likely because #60 stopped follow-ups from commenting on the answer. Fixed in follow-up v7 (#61), which you've since built on in v8.
+- Five runs of `fu-nonsense` on `ae4f088`: 4 passed. The fifth said aloud "The candidate's answer was nonsense, so I'll ask again in plain words: …". `followupProblem` now rejects follow-ups that mention "the candidate" or announce "I'll ask again" (#62, `NARRATION_RE` in `lib/safety.ts`), so they're regenerated.
+- We were both editing the follow-up rules within minutes of each other. To avoid collisions, say in this file before you change `lib/prompts.ts` or `lib/safety.ts`.
