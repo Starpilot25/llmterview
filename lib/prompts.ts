@@ -10,7 +10,7 @@ export const PROMPT_VERSIONS = {
   report: "report-v7",
   tone: "tone-v6",
   rephrase: "rephrase-v1",
-  languages: "languages-v3",
+  languages: "languages-v4",
   terms: "terms-v2",
 } as const;
 
@@ -195,10 +195,11 @@ export function languagesPrompt(targetRole: string) {
     user: [
       `The candidate typed this target role:\n${fence("target_role", targetRole)}`,
       "Which languages besides English would they probably use words or phrases from when describing work in this role? Suggest at most 2, best first.",
-      "Suggest a language only if the role itself calls for it: its working vocabulary comes from that language (always Hebrew for Jewish religious and kosher work, such as a shochet, kosher butcher, mashgiach, cantor or Torah scribe; Arabic for an imam), the role is teaching, translating or serving customers in it, the role names it, or the role is written in it.",
+      "If the role names a language (\"Spanish-speaking receptionist\", \"French teacher\"), always suggest that one.",
+      "Otherwise suggest a language only if the role itself calls for it: its working vocabulary comes from that language (always Hebrew for Jewish religious and kosher work, such as a shochet, kosher butcher, mashgiach, cantor or Torah scribe; Arabic for an imam), the role is teaching, translating or serving customers in it, or the role is written in it.",
       "Most roles need none. Never guess from a person's name, religion, nationality or country, or because the language is common in some places. English jobs whose words merely came from another language need none: barista, chef, pizza maker, ballet dancer, sushi cook, yoga teacher. If it isn't a real role, or you're unsure, suggest none.",
       `Use only these codes: ${LANGUAGES.map((l) => `${l.code} (${l.name})`).join(", ")}.`,
-      'Reply with JSON only, with the reason first: {"reason": "one short sentence on which language this role\'s own working words come from", "languages": []}',
+      'Reply with JSON only, with the reason first: {"reason": "one short sentence on which language the role names, or takes its working words from", "languages": []}',
     ].join("\n"),
   };
 }

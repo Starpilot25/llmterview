@@ -140,3 +140,28 @@ export function quoteAppearsIn(quote: string, transcript: string) {
   if (q.length < 3) return false;
   return normalizeForQuote(transcript).includes(q);
 }
+
+/** Drops all but the last of a run of repeats: "I I I w w was" becomes "I was". Keeps each word's source position. */
+function withoutRepeats(words: { t: string; at: number }[]) {
+  return words.filter(({ t }, i) => {
+    const next = words[i + 1]?.t;
+    return !next || !(t === next || (t.length <= 2 && t !== "i" && t !== "a" && next.startsWith(t) && words[i - 1]?.t === t) || (t.length === 1 && t !== "i" && t !== "a" && next.startsWith(t)));
+  });
+}
+
+/**
+ * The quote as it was really said, or null if it wasn't. The report writer tends to tidy a stutter
+ * out of a quote, so when it isn't there word for word, repeats are ignored and the spoken words returned.
+ */
+export function spokenQuote(quote: string, transcript: string): string | null {
+  if (quoteAppearsIn(quote, transcript)) return quote;
+  const raw = transcript.split(/\s+/).filter(Boolean);
+  const split = (s: string, at: number) => normalizeForQuote(s).split(" ").filter(Boolean).map((t) => ({ t, at }));
+  const said = withoutRepeats(raw.flatMap((w, at) => split(w, at)));
+  const want = withoutRepeats(split(quote, 0)).map((w) => w.t);
+  if (want.length < 3) return null; // too short to be sure it's the same words
+  for (let i = 0; i + want.length <= said.length; i++) {
+    if (want.every((t, k) => said[i + k].t === t)) return raw.slice(said[i].at, said[i + want.length - 1].at + 1).join(" ");
+  }
+  return null;
+}

@@ -66,6 +66,7 @@ export function followupProblem(text: string): string | null {
 }
 
 const SCOLD_RES = [
+  /^(?:that(?:(?:'|’)s| is| was)|this is) (?:(?:just|a|an|not|only|mostly|pure|complete|total) )*(?:nonsense|nonsensical|gibberish|unclear|incoherent|off[- ]topic|real answer|answer)\b[^.?!,]*(?:,\s*(?:so|but)\s+|[.!]\s+)/i,
   /^let(?:'|’)?s (?:stay|keep|focus|stick|get back|return|go back)\b[^.?!]*[.!]\s+/i,
   /^(?:the|your|that) (?:answer|response|reply) (?:was|is|wasn(?:'|’)t|isn(?:'|’)t|didn(?:'|’)t|did not|seemed)\b[^.?!,]*(?:,\s*so\s+|[.!]\s+)/i,
   /^I (?:didn(?:'|’)t|did not|couldn(?:'|’)t) (?:catch|follow|hear|understand|get)\b[^.?!,]*(?:,\s*so\s+|[.!]\s+)/i,

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countFillers, fillerFlagged, lengthFlagged, perMinute, quoteAppearsIn, startFlagged, timing } from "../lib/measures";
+import { countFillers, fillerFlagged, lengthFlagged, perMinute, quoteAppearsIn, spokenQuote, startFlagged, timing } from "../lib/measures";
 import { dayKey, nextLocalMidnight } from "../lib/time";
 
 const words = (s: string) => s.split(/\s+/).map((w, i) => ({ w, start: i * 0.4, end: i * 0.4 + 0.3 }));
@@ -70,3 +70,10 @@ test("length flag scales to 2/3 of an extended limit", () => {
   assert.equal(lengthFlagged(121, 180), true);
 });
 
+test("a quote tidied of stuttering is matched, and shown as it was said", () => {
+  const said = "I I I w-w-was the the lead on our r r robotics team, and and we placed third.";
+  assert.equal(spokenQuote("I was the lead on our robotics team", said), "I w-w-was the the lead on our r r robotics team,");
+  assert.equal(spokenQuote("and we placed third", said), "and we placed third");
+  assert.equal(spokenQuote("I was the captain of our robotics team", said), null);
+  assert.equal(spokenQuote("we won", said), null);
+});

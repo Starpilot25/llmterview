@@ -1,6 +1,6 @@
 // Turns transcripts + analyzer output into the saved Report. Pure (no server imports) so the offline
 // rerun script can use exactly the same logic (spec D2).
-import { countFillers, fillerFlagged, lengthFlagged, lengthMax, normalizeForQuote, perMinute, quoteAppearsIn, startFlagged } from "./measures";
+import { countFillers, fillerFlagged, lengthFlagged, lengthMax, normalizeForQuote, perMinute, spokenQuote, startFlagged } from "./measures";
 import { reportTextProblem } from "./safety";
 import { otherLanguageShare } from "./languages";
 import { countRepeats, repeatsWorthNoting } from "./speech";
@@ -76,9 +76,9 @@ export function validateRawReport(groups: ReportInputGroup[]) {
       const noteWhy = reportTextProblem(a.note);
       if (noteWhy) throw new Error(`Note for answer ${g.answerNumber} failed the safety check (${noteWhy})`);
       const all = g.turns.map((t) => t.transcript).join(" ");
-      if (typeof a.quote !== "string" || !quoteAppearsIn(a.quote, all)) {
-        throw new Error(`Quote for answer ${g.answerNumber} is not in the transcript`);
-      }
+      const spoken = typeof a.quote === "string" ? spokenQuote(a.quote, all) : null;
+      if (!spoken) throw new Error(`Quote for answer ${g.answerNumber} is not in the transcript`);
+      a.quote = spoken;
     }
     if (r.fixes.length < 3) throw new Error("Fewer than 3 fixes");
     for (const f of r.fixes.slice(0, 3)) {
@@ -116,7 +116,7 @@ export function assembleReport(
       const { total, breakdown } = countFillers(t.answerWords ?? [], like);
       const pm = perMinute(total, t.answerLengthSec);
       let ramblingQuote = rt?.rambling ? (rt.ramblingQuote ?? null) : null;
-      if (ramblingQuote && !quoteAppearsIn(ramblingQuote, gt.transcript)) ramblingQuote = null;
+      if (ramblingQuote) ramblingQuote = spokenQuote(ramblingQuote, gt.transcript);
       return {
         turnId: t.id,
         kind: t.kind,

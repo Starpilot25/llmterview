@@ -85,5 +85,6 @@ test("scolding openers are dropped from follow-ups, and nothing else is", () => 
   assert.equal(dropScolding("The answer was mostly nonsense, so could you describe one real project?"), "Could you describe one real project?");
   assert.equal(dropScolding("Let's focus on the question. Can you give me one real example?"), "Can you give me one real example?");
   assert.equal(dropScolding("I didn't catch a concrete example there. Could you describe one?"), "Could you describe one?");
-  for (const s of ["You said your answer was to call the customer. What happened next?", "You mentioned the rollback. How long did it take?", "Let's say the customer had refused. What would you have done?"]) assert.equal(dropScolding(s), s);
+  assert.equal(dropScolding("That's a nonsense answer, so please give me one real example."), "Please give me one real example.");
+  for (const s of ["That's a big change, so how did you test it?", "You said your answer was to call the customer. What happened next?", "You mentioned the rollback. How long did it take?", "Let's say the customer had refused. What would you have done?"]) assert.equal(dropScolding(s), s);
 });
