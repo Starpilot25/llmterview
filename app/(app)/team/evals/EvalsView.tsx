@@ -14,6 +14,7 @@ export interface PastRun {
   passed: number;
   total: number;
   promptVersions: Record<string, string>;
+  failures: { id: string; status: string; why: string }[];
 }
 
 const GROUPS: { kind: EvalCase["kind"]; title: string; blurb: string }[] = [
@@ -94,7 +95,7 @@ export function EvalsView({ past }: { past: PastRun[] }) {
           </Link>
           <h1>Evaluations</h1>
           <p className="muted">
-            {CASES.length} scripted cases run through the live prompts, safety checks and speech services. They cover generic feedback, prompt injection, rambling and short answers, and voice accuracy. A full run takes a few minutes and costs well under a dollar.
+            Keep this page open while a run is going; leaving it stops the run. {CASES.length} scripted cases run through the live prompts, safety checks and speech services. They cover generic feedback, prompt injection, rambling and short answers, and voice accuracy. A full run takes a few minutes and costs well under a dollar.
           </p>
         </div>
         <div className="row">
@@ -190,6 +191,22 @@ export function EvalsView({ past }: { past: PastRun[] }) {
                     </span>
                     <span className={`chip ${p.passed === p.total ? "ok" : "flag"}`}>{p.passed}/{p.total} passed</span>
                   </div>
+                  {p.failures.length ? (
+                    <details className="eval-details">
+                      <summary>What didn&apos;t pass</summary>
+                      <ul className="eval-checks">
+                        {p.failures.map((f) => (
+                          <li key={f.id}>
+                            <Icon name="error" size={18} />
+                            <span>
+                              <span className="visually-strong">{CASES.find((c) => c.id === f.id)?.title ?? f.id}</span>
+                              <span className="muted small"> {f.status === "error" ? "Error: " : ""}{f.why}</span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
                 </li>
               ))}
             </ul>

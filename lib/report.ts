@@ -76,6 +76,8 @@ export function validateRawReport(groups: ReportInputGroup[]) {
     }
     if (r.fixes.length < 3) throw new Error("Fewer than 3 fixes");
     for (const f of r.fixes.slice(0, 3)) {
+      // With one answer there's only one place a fix can point; repair a wrong number instead of failing the report.
+      if (groups.length === 1 && !groups.some((g) => g.answerNumber === Number(f.answerNumber))) f.answerNumber = groups[0].answerNumber;
       if (typeof f.text !== "string" || !f.text.trim()) throw new Error("Empty fix");
       const fixWhy = reportTextProblem(f.text, 400);
       if (fixWhy) throw new Error(`A fix failed the safety check (${fixWhy})`);

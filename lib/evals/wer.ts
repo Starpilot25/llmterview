@@ -5,6 +5,7 @@ export function werTokens(s: string): string[] {
   return s
     .toLowerCase()
     .replace(/%/g, " percent")
+    .replace(/(\w)-(\w)/g, "$1$2") // "re-planned" and "replanned" are the same word
     .replace(/[^a-z0-9' ]+/g, " ")
     .split(/\s+/)
     .filter((w) => w && !NUMBERISH.test(w));

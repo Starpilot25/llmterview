@@ -79,3 +79,15 @@ test("follow-up that just repeats the main question is caught", () => {
   assert.equal(repeatsQuestion("Tell me about a time you disagreed with a teammate?", "Tell me about a time you disagreed with a teammate. How did you handle it?"), true);
   assert.equal(repeatsQuestion("You built prototypes in both. What did the join queries show Priya?", "Tell me about a time you disagreed with a teammate."), false);
 });
+
+test("hyphenated words match their joined spelling", () => {
+  assert.equal(wordErrorRate("I re-planned the scope", "I replanned the scope"), 0);
+});
+
+import { validateRawReport } from "../lib/report";
+test("a single-answer report with a fix pointing at a missing answer is repaired", () => {
+  const groups = [{ answerNumber: 1, question: "Q", turns: [{ turnId: "t00", kind: "question" as const, text: "Q", transcript: "we shipped the release on time after the rewrite", answerLengthSec: 30, timeToStartSec: 2, fillerCountWithoutLike: 0 }] }];
+  const raw = { answers: [{ answerNumber: 1, note: "Clear result.", quote: "we shipped the release on time", turns: [] }], fixes: [{ answerNumber: 1, text: "a 1" }, { answerNumber: 2, text: "b 2" }, { answerNumber: 1, text: "c 3" }] };
+  const r = validateRawReport(groups)(raw);
+  assert.equal(r.fixes[1].answerNumber, 1);
+});
