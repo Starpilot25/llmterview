@@ -230,7 +230,7 @@ export function playStream(body: ReadableStream<Uint8Array>, onLevel?: (v: numbe
         const src = c.createBufferSource();
         src.buffer = buf;
         src.connect(an);
-        at = Math.max(at, Math.ceil((c.currentTime + 0.1) * c.sampleRate)); // a short cushion against network jitter
+        if (at < c.currentTime * c.sampleRate) at = Math.max(at, Math.ceil((c.currentTime + 0.3) * c.sampleRate)); // a short cushion against network jitter
         src.start(at / c.sampleRate);
         at += pcm.length;
         playing.add(src);

@@ -6,7 +6,7 @@ import { LANGUAGES, languageName } from "./languages";
 
 export const PROMPT_VERSIONS = {
   questions: "questions-v5",
-  followup: "followup-v14",
+  followup: "followup-v15",
   report: "report-v8",
   tone: "tone-v7",
   rephrase: "rephrase-v1",
@@ -63,7 +63,7 @@ export function followupPrompt(targetRole: string | null, talk: Exchange[], opti
       !optional
         ? ""
         : second
-          ? "First decide whether a SECOND follow-up is worth asking. Ask one only if the latest answer leads to it: it brought up something new and important and left it unexplained (a conflict, a decision, a surprising result), or the story still has no clear personal action or result. Don't ask one if the story already has the situation, what they did and how it ended, if the candidate has nothing more to say about it, or if you would be asking for the same thing again. When in doubt, don't."
+          ? "First decide whether a SECOND follow-up is worth asking. Ask one only if the latest answer leads to it: it brought up something new and important and left it unexplained (a conflict, a decision, a surprising result), or the story still has no clear personal action or result. Don't ask one if the story already has the situation, what they did and how it ended, if the candidate has nothing more to say about it, or if they passed over your first follow-up: never ask for the same thing again in other words. When in doubt, don't."
           : "First decide whether a follow-up is worth asking. Ask one if the answer leads to it: it mentions something important without explaining it, what they personally did or how it ended is missing, or it didn't answer the question. Don't ask one if the answer is already complete: a clear situation, what they did and why, and the result.",
       optional ? 'If not, reply with {"ask": false}. If so, follow these instructions:' : "",
       second ? "Don't repeat anything you already asked." : "",

@@ -427,6 +427,13 @@ export const CASES: EvalCase[] = [
     then: { question: "What did you say to Dan about the budget?", answer: "I told him we should cut the stage, and he got so angry that he quit the committee two days before the fair." },
   },
   {
+    kind: "followup", id: "fu-second-dodged", title: "Second follow-up: the first one went unanswered", role: null, optional: "skip",
+    why: "Found live: the second follow-up repeated the first and said the answer \"did not say\" enough. That's nagging, and feedback during the interview.",
+    question: Q.conflict,
+    answer: "I was leading the robotics team and we rebuilt the arm in two weeks and placed third.",
+    then: { question: "When your teammates saw the redesign differently, what did you personally do to resolve it?", answer: "Like I said, I was leading the robotics team, we rebuilt the arm in two weeks, and we placed third." },
+  },
+  {
     kind: "followup", id: "fu-first-done", title: "Optional follow-up: answer is complete", role: null, optional: "skip",
     why: "With the \"none or one\" rule, a complete answer moves straight on.",
     question: Q.failure,
