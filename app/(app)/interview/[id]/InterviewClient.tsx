@@ -8,7 +8,7 @@ import { summarizeLoudness } from "@/lib/tone";
 import { formatDuration } from "@/lib/measures";
 import { ANSWER_MAX_SEC } from "@/lib/types";
 import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
-import { isRepeatRequest, REPEAT_WINDOW_SEC } from "@/lib/repeat";
+import { askKind, REPEAT_WINDOW_SEC, type AskKind } from "@/lib/repeat";
 
 const WARN_BEFORE_SEC = 30;
 
@@ -20,11 +20,16 @@ interface PTurn {
   text: string;
   parentText?: string | null;
   toneNote?: string | null;
+  simplerText?: string | null;
 }
+
+/** What the interviewer says aloud for a turn: the question, a simpler wording of it, or the time limit. */
+type Clip = "question" | "simpler" | "time";
 
 type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
 
-type SubmitRes = { kind: "empty" } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
+type AskRes = { kind: "say"; turn: PTurn } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
+type SubmitRes = { kind: "empty" } | { kind: "ask"; ask: AskKind } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
 
 export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
   const { interviewId: id, numQuestions } = props;
@@ -59,6 +64,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   // "Repeat the question": by voice at the start of an answer, or with the button.
   const repeats = useRef(0);
   const repeatRef = useRef<() => void>(() => {});
+  const askRef = useRef<(k: Exclude<AskKind, "repeat">) => void>(() => {});
   const turnRef = useRef<PTurn | null>(props.initialTurn);
   const audioCache = useRef<{ id: string; bytes: ArrayBuffer } | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
@@ -179,7 +185,11 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           setFinalText(f);
           setInterim(i);
           // Only a finished phrase (after a pause) at the very start of the answer, and only if it is nothing but the request.
-          if (!i && (performance.now() - startAt.current) / 1000 < REPEAT_WINDOW_SEC && isRepeatRequest(f)) repeatRef.current();
+          if (!i && (performance.now() - startAt.current) / 1000 < REPEAT_WINDOW_SEC) {
+            const ask = askKind(f);
+            if (ask === "repeat") repeatRef.current();
+            else if (ask) askRef.current(ask);
+          }
         },
         onLiveError: (m) => setLiveNote(m),
       });
@@ -201,7 +211,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   }, [id]);
 
   const speak = useCallback(
-    async (t: PTurn) => {
+    async (t: PTurn, clip: Clip = t.simplerText ? "simpler" : "question") => {
       if (turnRef.current?.id !== t.id) {
         repeats.current = 0;
         setRepeatNote("");
@@ -209,10 +219,10 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       turnRef.current = t;
       setTurn(t);
       setPhase("speaking");
-      const cached = audioCache.current?.id === t.id ? audioCache.current.bytes : null;
+      const cached = audioCache.current?.id === `${t.id}:${clip}` ? audioCache.current.bytes : null;
       const bytes = cached ?? await withRetry<ArrayBuffer>("Interviewer voice", async () => {
         try {
-          const res = await fetch(`/api/interviews/${id}/turns/${t.id}/audio?kind=question`);
+          const res = await fetch(`/api/interviews/${id}/turns/${t.id}/audio?kind=${clip}`);
           if (!res.ok) {
             const j = await res.json().catch(() => ({}));
             return { ok: false as const, status: res.status, error: j.error ?? "The interviewer's voice didn't load.", code: j.code };
@@ -223,7 +233,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         }
       });
       if (!bytes || finished.current) return;
-      audioCache.current = { id: t.id, bytes };
+      audioCache.current = { id: `${t.id}:${clip}`, bytes };
       try {
         const p = playAudio(bytes, setLevel);
         player.current = p;
@@ -280,6 +290,16 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         await listen();
         return;
       }
+      if (res.kind === "ask") {
+        // The whole answer was a request, not an answer
+        if (res.ask !== "repeat") askRef.current(res.ask);
+        else {
+          repeats.current += 1;
+          setRepeatNote("Repeating the question. Your answer starts again after it.");
+          await speak(turnRef.current ?? turn);
+        }
+        return;
+      }
       setNotice(opts.auto ? { kind: "info", text: `Time's up for that answer (${formatDuration(limitRef.current)}), so it was submitted automatically.` } : null);
       if (res.kind === "done") {
         goToReport();
@@ -313,6 +333,42 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   useEffect(() => {
     repeatRef.current = repeatQuestion;
   }, [repeatQuestion]);
+
+  // "What do you mean?", "How long do I have?", "Skip": what was recorded so far is thrown away, the interviewer replies,
+  // and the answer starts again (or the next question begins).
+  const askQuestion = useCallback(
+    async (ask: Exclude<AskKind, "repeat">) => {
+      const t = turnRef.current;
+      if (busy.current || !t || finished.current) return;
+      busy.current = true;
+      rec.current?.cancel();
+      rec.current = null;
+      meter.current?.stop();
+      meter.current = null;
+      clearTimer();
+      setFinalText("");
+      setInterim("");
+      setNotice(null);
+      setPhase("processing");
+      const res = await withRetry<AskRes>("Your request", () =>
+        api<AskRes>(`/api/interviews/${id}/turns/${t.id}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ask }) }),
+      );
+      busy.current = false;
+      if (!res || finished.current) return;
+      if (res.kind === "done") return goToReport();
+      if (res.kind === "next") {
+        setNotice({ kind: "info", text: "Question skipped. Your report will say so." });
+        await speak(res.turn);
+        return;
+      }
+      setRepeatNote(ask === "time" ? "You have up to 3 minutes for each answer. Your answer starts again now." : "Here's the question in simpler words. Your answer starts again after it.");
+      await speak(res.turn, ask === "time" ? "time" : "simpler");
+    },
+    [goToReport, id, speak, withRetry],
+  );
+  useEffect(() => {
+    askRef.current = (k) => void askQuestion(k);
+  }, [askQuestion]);
 
   // Start (or resume after the gate)
   const begin = useCallback(async () => {
@@ -523,9 +579,14 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             </div>
           ) : null}
           {turn ? <h1 className="question-text" style={{ textAlign: "center" }}>{turn.text}</h1> : <div className="progress"><i /></div>}
+          {turn?.simplerText && turn.simplerText !== turn.text ? (
+            <p style={{ textAlign: "center" }}>
+              <span className="muted">In simpler words:</span> {turn.simplerText}
+            </p>
+          ) : null}
           {/* One short announcement per phase change, so screen readers aren't interrupted by the ticking timer (WCAG 4.1.3). */}
           <p className="sr-only" role="status" aria-live="polite">
-            {phase === "speaking" && turn ? `${turn.toneNote ? `${turn.toneNote} ` : ""}${turn.kind === "followup" ? `Question ${qNum} of ${numQuestions}, follow-up on your answer: ${turn.text}` : `Question ${qNum} of ${numQuestions}: ${turn.text}`}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
+            {phase === "speaking" && turn ? `${turn.toneNote ? `${turn.toneNote} ` : ""}${turn.kind === "followup" ? `Question ${qNum} of ${numQuestions}, follow-up on your answer: ${turn.text}` : `Question ${qNum} of ${numQuestions}: ${turn.text}`}${turn.simplerText ? ` In simpler words: ${turn.simplerText}` : ""}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
           </p>
         </section>
 
@@ -588,7 +649,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           </button>
         </div>
         <p className="muted small" style={{ textAlign: "center" }}>
-          Pausing never ends your turn. Take your time to think. Didn&apos;t catch the question? Say &ldquo;Could you repeat that?&rdquo; at the start of your answer. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
+          Pausing never ends your turn. Take your time to think. Didn&apos;t catch the question? Say &ldquo;Could you repeat that?&rdquo; at the start of your answer. You can also ask &ldquo;What do you mean?&rdquo; or &ldquo;How long do I have?&rdquo;, or say &ldquo;Skip this question&rdquo;. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
         </p>
       </div>
 

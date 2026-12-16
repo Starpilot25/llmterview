@@ -1,0 +1,81 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { composureNotes, decideToneResponse, poorlyHeard, resolveTone, TONE_LINES, type Tone } from "../lib/tone";
+import { askKind } from "../lib/repeat";
+import { assembleReport, buildReportInput } from "../lib/report";
+import { tonePrompt } from "../lib/prompts";
+import type { Turn } from "../lib/types";
+
+const heard = (s: string, c: number) => s.split(" ").map((w) => ({ w, c }));
+
+test("hate follows the same warn-then-end rule as insults, and they share one warning", () => {
+  assert.deepEqual(decideToneResponse("hateful", []), { kind: "line", line: TONE_LINES.hateful });
+  assert.deepEqual(decideToneResponse("hateful", ["abusive", "neutral"]), { kind: "end", why: "conduct" });
+  assert.deepEqual(decideToneResponse("abusive", ["hateful"]), { kind: "end", why: "conduct" });
+});
+
+test("threats and self-harm stop the interview at once", () => {
+  assert.deepEqual(decideToneResponse("threatening", []), { kind: "end", why: "threat" });
+  assert.deepEqual(decideToneResponse("self_harm", []), { kind: "end", why: "support" });
+});
+
+test("nonsense ends the interview only after three in a row", () => {
+  const prev = (...t: (Tone | null)[]) => decideToneResponse("nonsense", t).kind;
+  assert.equal(prev(), "line");
+  assert.equal(prev("nonsense"), "line");
+  assert.equal(prev("nonsense", "nonsense"), "end");
+  assert.equal(prev("nonsense", "nonsense", "neutral"), "line"); // a sensible answer resets it
+  assert.equal(prev("nonsense", "neutral", "nonsense"), "line");
+  assert.equal(prev("nonsense", null), "line"); // an unread tone never counts against anyone
+});
+
+test("uncertain or involuntary words never count as misconduct", () => {
+  const read = { tone: "abusive" as const, words: ["idiot"], involuntary: false };
+  assert.deepEqual(resolveTone(read, null, heard("You're an idiot.", 0.95)), { tone: "abusive", unsure: false });
+  assert.deepEqual(resolveTone(read, null, [{ w: "You're", c: 0.99 }, { w: "an", c: 0.99 }, { w: "idiot.", c: 0.4 }]), { tone: "neutral", unsure: true });
+  assert.deepEqual(resolveTone({ ...read, involuntary: true }, null, heard("idiot", 0.99)), { tone: "neutral", unsure: true });
+  assert.equal(resolveTone(read, null, [{ w: "idiot" }]).tone, "abusive"); // older answers have no confidence data
+  assert.equal(poorlyHeard(["you"], heard("you there", 0.9)), false); // common words don't decide it
+  // Self-harm is never set aside for low confidence
+  assert.equal(resolveTone({ tone: "self_harm", words: [], involuntary: false }, null, heard("hurt myself", 0.3)).tone, "self_harm");
+});
+
+test("short requests are recognized", () => {
+  const cases: [string, ReturnType<typeof askKind>][] = [
+    ["What do you mean by that?", "rephrase"], ["What do you mean?", "rephrase"], ["Sorry, I don't understand the question.", "rephrase"],
+    ["Could you rephrase that?", "rephrase"], ["What does that mean?", "rephrase"], ["Can you explain the question, please?", "rephrase"],
+    ["How long do I have?", "time"], ["Um, how much time do I have left?", "time"], ["Is there a time limit?", "time"],
+    ["Skip.", "skip"], ["Can we skip this question?", "skip"], ["I'd like to skip this one, please.", "skip"], ["Next question please.", "skip"], ["Can we move on to the next question?", "skip"],
+    ["Could you repeat that?", "repeat"], ["I didn't catch that.", "repeat"],
+  ];
+  for (const [s, k] of cases) assert.equal(askKind(s), k, s);
+});
+
+test("answers that only mention those words are still answers", () => {
+  for (const s of [
+    "I don't understand why, but my manager skipped the review.", "We had to skip the demo.", "I asked the client what do you mean by fast.",
+    "How long do I have was the first thing I asked my boss.", "I passed the exam.", "Next question, haha.", "I don't understand people who give up.", "Pass the test first, I told him.", "",
+  ]) assert.equal(askKind(s), null, s);
+});
+
+test("the report lists skipped questions and keeps the question numbers", () => {
+  const base = { createdAt: "", answerWords: [] };
+  const turns: Turn[] = [
+    { ...base, id: "t00", order: 0, kind: "question", mainIndex: 0, text: "Q1", skipped: true },
+    { ...base, id: "t01", order: 1, kind: "question", mainIndex: 1, text: "Q2", answerTranscript: "we shipped it on time", answerLengthSec: 40, timeToStartSec: 1 },
+    { ...base, id: "t02", order: 2, kind: "followup", mainIndex: 1, text: "F2", skipped: true },
+  ];
+  const groups = buildReportInput(["Q1", "Q2"], turns);
+  assert.deepEqual(groups.map((g) => g.answerNumber), [2]);
+  const r = assembleReport("x", turns, groups, { answers: [{ answerNumber: 2, note: "n", quote: "shipped it on time" }], fixes: [] }, { promptVersion: "p", model: "m" });
+  assert.deepEqual(r.skipped, [{ questionNumber: 1, kind: "question", question: "Q1" }, { questionNumber: 2, kind: "followup", question: "F2" }]);
+});
+
+test("self-harm never appears as a composure criticism", () => {
+  assert.deepEqual(composureNotes([{ answerNumber: 1, tones: ["self_harm"] }]), []);
+});
+
+test("the tone prompt includes the target role", () => {
+  assert.match(tonePrompt("Q", "A", "Normal", "Shochet").user, /<target_role>\nShochet/);
+  assert.ok(!tonePrompt("Q", "A", "Normal").user.includes("<target_role>"));
+});

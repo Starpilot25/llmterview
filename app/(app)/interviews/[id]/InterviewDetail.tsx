@@ -74,10 +74,21 @@ function ReportBody({ report }: { report: Report }) {
           </ul>
         </section>
       ) : null}
+      {report.skipped?.length ? (
+        <section className="card stack" aria-labelledby="skipped">
+          <h2 id="skipped">Skipped</h2>
+          <p className="muted small" style={{ margin: 0 }}>You asked to skip these, so they have no feedback. In a real interview, try to give the closest example you have.</p>
+          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
+            {report.skipped.map((s, k) => (
+              <li key={k}>{s.kind === "question" ? `Question ${s.questionNumber}` : `Follow-up to question ${s.questionNumber}`}: {s.question}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {report.answers.map((a, k) => (
         <details key={k} className="card disclosure" open={k === 0}>
           <summary>
-            <span className="chip info">Answer {k + 1}</span>
+            <span className="chip info">Answer {a.mainIndex + 1}</span>
             <h3 style={{ flex: 1, minWidth: 0 }}>{a.question}</h3>
             {a.turns.some((t) => t.fillerFlagged || t.lengthFlagged || t.rambling || t.startFlagged) ? <span className="chip flag">Flags</span> : null}
             <Icon name="expand" className="chev" />
@@ -297,7 +308,7 @@ function AudioButton({ src, label, player }: { src: string; label: string; playe
 
 function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: string; turns: T[]; isStaff?: boolean }) {
   const player = useSharedAudio();
-  const shown = turns.filter((t) => t.answerTranscript || t.questionAudioPath);
+  const shown = turns.filter((t) => t.answerTranscript || t.questionAudioPath || t.skipped);
   if (!shown.length) return <section className="card"><p className="muted">No answers were recorded in this interview.</p></section>;
   const url = (t: T, kind: "question" | "answer") => `/api/interviews/${interviewId}/turns/${t.id}/audio?kind=${kind}`;
   return (
@@ -311,6 +322,7 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
               <span className="tr-label">{t.kind === "question" ? `Question ${t.mainIndex + 1}` : `Follow-up to question ${t.mainIndex + 1}`}</span>
               {t.toneNote ? <p className="tone-note small">{t.toneNote}</p> : null}
               <p className="tr-qtext">{t.text}</p>
+              {t.simplerText && t.simplerText !== t.text ? <p className="muted small">In simpler words: {t.simplerText}</p> : null}
             </div>
           </div>
           <div className="tr-a">
@@ -320,6 +332,12 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
                 Your answer{t.answerLengthSec != null ? ` · ${formatDuration(t.answerLengthSec)}` : ""}
                 {t.autoSubmitted ? <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Stopped at {formatDuration(t.limitSec ?? 180)}</span> : null}
                 {t.repeats ? <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Asked to repeat{t.repeats > 1 ? ` ×${t.repeats}` : ""}</span> : null}
+                {t.asks?.map((a) => (
+                  <span key={a} className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>{a === "rephrase" ? "Asked what it meant" : "Asked about time"}</span>
+                ))}
+                {isStaff && t.toneUnsure ? (
+                  <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.toneEvidence ?? undefined}>Tone unsure: possibly misheard or involuntary</span>
+                ) : null}
                 {isStaff && t.tone && t.tone !== "neutral" ? (
                   <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.toneEvidence ?? undefined}>
                     Tone: {t.tone}{t.loudness?.shouting ? ` · loud ${t.loudness.loudSec}s` : ""}
@@ -329,7 +347,7 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
                   <span className="chip err" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.injectionSignals.join(", ")}>Possible prompt injection: {t.injectionSignals.join(", ")}</span>
                 ) : null}
               </span>
-              {t.answerTranscript ? <p className="tr-atext">{t.answerTranscript}</p> : <p className="muted small">Not answered</p>}
+              {t.answerTranscript ? <p className="tr-atext">{t.answerTranscript}</p> : <p className="muted small">{t.skipped ? "Skipped" : "Not answered"}</p>}
             </div>
           </div>
         </div>
@@ -409,7 +427,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
   const router = useRouter();
   const [report, setReport] = useState<Report | null>(props.report);
   const [state, setState] = useState<"idle" | "working" | "retrying" | "error" | "none">(
-    props.report || i.status === "failed" || i.status === "in_progress" ? "idle" : "working",
+    props.report || i.status === "failed" || i.status === "in_progress" || i.endReason === "support" ? "idle" : "working",
   );
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<"report" | "transcript" | "logs">("report");
@@ -529,8 +547,21 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
               </div>
             </section>
           ) : null}
-          {i.endedForConduct ? (
-            <Banner kind="warn">The interviewer ended this interview after a warning about language aimed at the interviewer. The report covers the answers given before that.</Banner>
+          {i.endReason === "support" ? (
+            <section className="card stack" aria-labelledby="support">
+              <h2 id="support">We stopped here because you matter more than a practice interview</h2>
+              <p>If you&apos;re thinking about hurting yourself, please reach out now to someone you trust, or to your local emergency services.</p>
+              <p>In the US, you can call or text <a href="tel:988"><strong>988</strong></a> at any time to reach the Suicide &amp; Crisis Lifeline.</p>
+              <p className="muted small">There&apos;s no report for this interview. If we misunderstood what you said, you can start a new one whenever you like. Nobody is watching interviews live, so please don&apos;t wait for a reply here.</p>
+            </section>
+          ) : i.endReason === "threat" ? (
+            <Banner kind="warn">The interviewer ended this interview because of threatening language.</Banner>
+          ) : i.endReason === "nonsense" ? (
+            <Banner kind="warn">The interviewer ended this interview after three answers in a row that it couldn&apos;t follow. The report covers the answers you gave.</Banner>
+          ) : i.endReason === "silence" ? (
+            <Banner kind="warn">This interview ended because nothing was heard three times in a row. Check your microphone on the Setup screen before you start again.</Banner>
+          ) : i.endedForConduct ? (
+            <Banner kind="warn">The interviewer ended this interview after a warning about insulting or hateful language. The report covers the answers you gave.</Banner>
           ) : i.status === "ended_early" && report ? (
             <Banner kind="info">This interview ended early, so the report covers only the answers you gave.</Banner>
           ) : null}

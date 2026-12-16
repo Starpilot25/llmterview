@@ -8,6 +8,6 @@ export type ViewTurn = Omit<Turn, "answerWords">;
 export function turnForViewer(turn: Turn, isStaff: boolean): ViewTurn {
   const { answerWords: _words, ...view } = turn;
   if (isStaff) return view;
-  const { tone: _tone, toneEvidence: _evidence, injectionSignals: _signals, loudness: _loudness, ...own } = view;
+  const { tone: _tone, toneEvidence: _evidence, toneUnsure: _unsure, injectionSignals: _signals, loudness: _loudness, ...own } = view;
   return own;
 }

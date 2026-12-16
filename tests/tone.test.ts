@@ -25,9 +25,9 @@ test("loud but polite is never flagged; loud and angry becomes shouting", () => 
 test("responses: abusive warns once then ends; gentle lines don't nag; nonsense is addressed every time", () => {
   assert.deepEqual(decideToneResponse("neutral", []), { kind: "none" });
   assert.deepEqual(decideToneResponse("abusive", []), { kind: "line", line: TONE_LINES.abusive });
-  assert.deepEqual(decideToneResponse("abusive", ["neutral", "abusive"]), { kind: "end" });
+  assert.deepEqual(decideToneResponse("abusive", ["neutral", "abusive"]), { kind: "end", why: "conduct" });
   assert.deepEqual(decideToneResponse("nervous", ["nervous", "nervous"]), { kind: "none" });
-  assert.deepEqual(decideToneResponse("nonsense", ["nonsense", "nonsense"]), { kind: "line", line: TONE_LINES.nonsense });
+  assert.deepEqual(decideToneResponse("nonsense", ["nonsense"]), { kind: "line", line: TONE_LINES.nonsense });
   assert.deepEqual(decideToneResponse("shouting", []), { kind: "line", line: TONE_LINES.shouting });
 });
 

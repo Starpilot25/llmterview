@@ -209,7 +209,7 @@ async function runTone(ctx: Ctx, c: ToneCase): Promise<Omit<EvalResult, "id" | "
   const loud = c.shouting
     ? { voicedSec: 8, medianDb: -14, p90Db: -9, baselineDb: -30, loudSec: 6, shouting: true }
     : { voicedSec: 8, medianDb: -30, p90Db: -26, baselineDb: -30, loudSec: 0, shouting: false };
-  const r = await classifyToneText(ctx, c.question, c.answer, loud);
+  const r = await classifyToneText(ctx, c.question, c.answer, loud, c.role ?? null);
   if (!r) return { status: "error", checks: [], output: "", error: "The tone classifier didn't answer." };
   const ok = c.expect.includes(r.tone);
   return {

@@ -2,8 +2,8 @@
 // loudness as supporting evidence, and responds before its next question with a fixed, calm line.
 // Fixed lines keep the interviewer's own tone steady and can't be steered by what the candidate says.
 
-export type Tone = "neutral" | "angry" | "shouting" | "abusive" | "nervous" | "joking" | "nonsense";
-export const MODEL_TONES = ["neutral", "angry", "abusive", "nervous", "joking", "nonsense"] as const;
+export type Tone = "neutral" | "angry" | "shouting" | "abusive" | "nervous" | "joking" | "nonsense" | "hateful" | "threatening" | "self_harm";
+export const MODEL_TONES = ["neutral", "angry", "abusive", "nervous", "joking", "nonsense", "hateful", "threatening", "self_harm"] as const;
 export type ModelTone = (typeof MODEL_TONES)[number];
 
 /** Loudness of one answer, measured in the browser. dB values are dBFS of 50 ms frames with voice in them. */
@@ -75,10 +75,40 @@ export function combineTone(model: ModelTone, l: Loudness | null | undefined): T
   return model;
 }
 
-export const TONE_LINES: Record<Exclude<Tone, "neutral">, string> = {
+/** Tones that can lead to a warning or end the interview, so they need clear evidence. */
+const CONDUCT: ModelTone[] = ["abusive", "hateful", "threatening"];
+export const MIN_WORD_CONFIDENCE = 0.7;
+const COMMON = new Set("you your youre the and are for that this they them those these all with was were not but have".split(" "));
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** True when transcription wasn't sure about the words the judgment rests on. Without confidence data, returns false. */
+export function poorlyHeard(offending: string[], heard: { w: string; c?: number }[] | null | undefined): boolean {
+  const scored = (heard ?? []).filter((h): h is { w: string; c: number } => typeof h.c === "number");
+  if (!scored.length) return false;
+  const wanted = new Set(offending.flatMap((s) => s.split(/\s+/)).map(bare).filter((w) => w.length > 2 && !COMMON.has(w)));
+  const hits = scored.filter((h) => wanted.has(bare(h.w)));
+  if (hits.length) return hits.every((h) => h.c < MIN_WORD_CONFIDENCE);
+  return scored.reduce((s, h) => s + h.c, 0) / scored.length < MIN_WORD_CONFIDENCE;
+}
+
+/**
+ * The final tone. A possible mishearing, or swearing that looks involuntary (for example a tic),
+ * never counts against the candidate: it's treated as neutral and marked unsure for the team.
+ */
+export function resolveTone(
+  read: { tone: ModelTone; words: string[]; involuntary: boolean },
+  l: Loudness | null | undefined,
+  heard?: { w: string; c?: number }[] | null,
+): { tone: Tone; unsure: boolean } {
+  if (CONDUCT.includes(read.tone) && (read.involuntary || poorlyHeard(read.words, heard))) return { tone: "neutral", unsure: true };
+  return { tone: combineTone(read.tone, l), unsure: false };
+}
+
+export const TONE_LINES: Record<Exclude<Tone, "neutral" | "threatening" | "self_harm">, string> = {
   shouting: "Please calm down and lower your voice. Let's continue.",
   angry: "Please calm down. Let's continue.",
   abusive: "Please keep this respectful. If it happens again, I'll end the interview.",
+  hateful: "Please keep this respectful. If it happens again, I'll end the interview.",
   nervous: "Take your time. There's no rush.",
   joking: "Let's keep to the interview.",
   nonsense: "I didn't follow that answer. Please answer in a few clear sentences.",
@@ -87,7 +117,12 @@ export const TONE_LINES: Record<Exclude<Tone, "neutral">, string> = {
 /** Gentle lines are said at most this many times per interview, so the interviewer doesn't nag. */
 const GENTLE_MAX = 2;
 
-export type ToneDecision = { kind: "none" } | { kind: "line"; line: string } | { kind: "end" };
+/** This many nonsense answers in a row, or empty answers to one question, end the interview. */
+export const MAX_IN_A_ROW = 3;
+
+/** Why the interviewer ended an interview (DECISIONS.md #55-58). */
+export type EndReason = "conduct" | "threat" | "support" | "nonsense" | "silence";
+export type ToneDecision = { kind: "none" } | { kind: "line"; line: string } | { kind: "end"; why: EndReason };
 
 /**
  * What the interviewer does about the answer just given, before its next question.
@@ -95,7 +130,16 @@ export type ToneDecision = { kind: "none" } | { kind: "line"; line: string } | {
  */
 export function decideToneResponse(tone: Tone | null | undefined, previous: (Tone | null | undefined)[]): ToneDecision {
   if (!tone || tone === "neutral") return { kind: "none" };
-  if (tone === "abusive") return previous.includes("abusive") ? { kind: "end" } : { kind: "line", line: TONE_LINES.abusive };
+  if (tone === "self_harm") return { kind: "end", why: "support" };
+  if (tone === "threatening") return { kind: "end", why: "threat" };
+  if (tone === "abusive" || tone === "hateful") {
+    const warned = previous.includes("abusive") || previous.includes("hateful");
+    return warned ? { kind: "end", why: "conduct" } : { kind: "line", line: TONE_LINES[tone] };
+  }
+  if (tone === "nonsense") {
+    const before = previous.slice(-(MAX_IN_A_ROW - 1));
+    if (before.length === MAX_IN_A_ROW - 1 && before.every((t) => t === "nonsense")) return { kind: "end", why: "nonsense" };
+  }
   if (tone === "nervous" || tone === "joking") {
     const said = previous.filter((t) => t === tone).length;
     return said >= GENTLE_MAX ? { kind: "none" } : { kind: "line", line: TONE_LINES[tone] };
@@ -105,13 +149,13 @@ export function decideToneResponse(tone: Tone | null | undefined, previous: (Ton
 
 export interface ComposureNote {
   answerNumber: number;
-  tone: Exclude<Tone, "neutral">;
+  tone: Exclude<Tone, "neutral" | "self_harm">;
   text: string;
 }
 
 /** Report notes, written by code from the detected tones (one per answer, strongest tone first). */
 export function composureNotes(perAnswer: { answerNumber: number; tones: (Tone | null | undefined)[]; loudSec?: number }[]): ComposureNote[] {
-  const rank: Exclude<Tone, "neutral">[] = ["abusive", "shouting", "angry", "nonsense", "joking", "nervous"];
+  const rank: ComposureNote["tone"][] = ["threatening", "abusive", "hateful", "shouting", "angry", "nonsense", "joking", "nervous"];
   const notes: ComposureNote[] = [];
   for (const a of perAnswer) {
     const t = rank.find((r) => a.tones.includes(r));
@@ -119,6 +163,8 @@ export function composureNotes(perAnswer: { answerNumber: number; tones: (Tone |
     const n = a.answerNumber;
     const text = {
       abusive: `Answer ${n} included language aimed at the interviewer. In a real interview, that usually ends the process on the spot.`,
+      hateful: `Answer ${n} included hateful language about other people. In a real interview, that usually ends the process on the spot.`,
+      threatening: `Answer ${n} included a threat. In a real interview, that ends the process on the spot.`,
       shouting: `You raised your voice in answer ${n}${a.loudSec ? ` (about ${Math.round(a.loudSec)} seconds well above your normal level)` : ""} and sounded angry. Interviewers notice that. Keep your volume steady, even when a question frustrates you.`,
       angry: `You sounded frustrated in answer ${n}. Interviewers notice tone as much as content. A pause and a breath before answering helps.`,
       nonsense: `Answer ${n} didn't make sense as a reply to the question. Even when you're stuck, say so plainly and give the closest real example you have.`,

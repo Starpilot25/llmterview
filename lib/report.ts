@@ -20,11 +20,11 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[]): Rep
   }
   return [...byMain.keys()]
     .sort((a, b) => a - b)
-    .map((mainIndex, i) => {
+    .map((mainIndex) => {
       const ts = byMain.get(mainIndex)!.sort((a, b) => a.order - b.order);
       const main = ts.find((t) => t.kind === "question");
       return {
-        answerNumber: i + 1,
+        answerNumber: mainIndex + 1, // the question's own number, so skipped questions leave a gap
         question: main?.text ?? plannedQuestions[mainIndex] ?? "",
         turns: ts.map((t) => ({
           turnId: t.id,
@@ -132,7 +132,8 @@ export function assembleReport(
       return { answerNumber: g.answerNumber, tones: ts.map((t) => t.tone), loudSec: Math.max(0, ...ts.map((t) => (t.tone === "shouting" ? (t.loudness?.loudSec ?? 0) : 0))) };
     }),
   );
-  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes, ...(composure.length ? { composure } : {}) };
+  const skipped = turns.filter((t) => t.skipped).map((t) => ({ questionNumber: t.mainIndex + 1, kind: t.kind, question: t.text }));
+  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes, ...(composure.length ? { composure } : {}), ...(skipped.length ? { skipped } : {}) };
 }
 
 export function reportSummary(report: Report) {

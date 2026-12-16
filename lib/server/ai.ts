@@ -151,12 +151,12 @@ export async function transcribe(
     if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const j = (await res.json()) as {
       metadata?: { duration?: number };
-      results?: { channels?: { alternatives?: { transcript?: string; words?: { word: string; punctuated_word?: string; start: number; end: number }[] }[] }[] };
+      results?: { channels?: { alternatives?: { transcript?: string; words?: { word: string; punctuated_word?: string; start: number; end: number; confidence?: number }[] }[] }[] };
     };
     durationSec = j.metadata?.duration ?? null;
     const alt = j.results?.channels?.[0]?.alternatives?.[0];
     const transcript = (alt?.transcript ?? "").trim();
-    const words: Word[] = (alt?.words ?? []).map((w) => ({ w: w.punctuated_word ?? w.word, start: w.start, end: w.end }));
+    const words: Word[] = (alt?.words ?? []).map((w) => ({ w: w.punctuated_word ?? w.word, start: w.start, end: w.end, ...(typeof w.confidence === "number" ? { c: Math.round(w.confidence * 100) / 100 } : {}) }));
     out = transcript;
     await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (pre-recorded)`, input: audioRef, output: transcript, responseMs: Date.now() - t0, costUsd: sttCost(durationSec ?? 0), error: null });
     return { transcript, words, durationSec };

@@ -1,11 +1,11 @@
-import type { ComposureNote, Loudness, Tone } from "./tone";
+import type { ComposureNote, EndReason, Loudness, Tone } from "./tone";
 // Shared data shapes. Every record in the spec's "History and saved data" table maps to one of these.
 
 export type Role = "user" | "team" | "instructor";
 export type Length = "short" | "standard";
 export type InterviewStatus = "in_progress" | "completed" | "ended_early" | "failed";
 export type TurnKind = "question" | "followup";
-export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone";
+export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone" | "rephrase";
 
 export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
 export const FOLLOWUPS_PER_QUESTION = 1; // see DECISIONS.md #6
@@ -29,6 +29,7 @@ export interface Word {
   w: string; // punctuated word as transcribed
   start: number; // seconds from start of the answer recording
   end: number;
+  c?: number; // transcription confidence, 0-1
 }
 
 export interface Turn {
@@ -55,6 +56,13 @@ export interface Turn {
   loudness?: Loudness | null; // measured in the browser while answering
   tone?: Tone | null; // tone of this turn's answer (words, with loudness as evidence)
   toneEvidence?: string | null;
+  toneUnsure?: boolean; // a conduct tone was set aside: possibly misheard, or looked involuntary (team view only)
+  skipped?: boolean; // the candidate asked to skip it
+  emptyTries?: number; // times in a row nothing was heard
+  simplerText?: string | null; // the question in simpler words, if the candidate asked what it means
+  simplerAudioPath?: string | null;
+  timeAudioPath?: string | null;
+  asks?: ("rephrase" | "time")[] | null; // what the candidate asked about this question
   toneNote?: string | null; // what the interviewer said about the previous answer's tone, before this question
 }
 
@@ -73,6 +81,7 @@ export interface Interview {
   status: InterviewStatus;
   failureReason: string | null;
   endedForConduct?: boolean; // ended by the interviewer after a warning about abusive language
+  endReason?: EndReason; // set when the interviewer ended it
   countsTowardCap?: boolean; // failed, but no AI error was logged (for example a dropped connection), so the slot isn't refunded
   deletedByUser: boolean;
   deletedAt: string | null;
@@ -123,6 +132,7 @@ export interface Report {
   answers: ReportAnswer[];
   fixes: ReportFix[];
   composure?: ComposureNote[]; // tone notes, written by code from the detected tones
+  skipped?: { questionNumber: number; kind: TurnKind; question: string }[];
 }
 
 export type Agreement = "yes" | "somewhat" | "no";

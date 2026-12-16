@@ -18,6 +18,7 @@ npm test
 | `tests/tone.test.ts` | Shouting from loudness versus the mic-check level, words-plus-volume rule, warn-then-end for insults, no nagging, coherent spoken intros for every combination, composure notes |
 | `tests/safety.test.ts` | Repeat requests (including answers that only *mention* repeating), injection patterns, fencing, follow-up and question checks, duplicate-question guard, word error rate |
 | `tests/privacy-cap.test.ts` | Daily limit can't be dodged by changing time zones, team-only fields never reach a regular user's page, camera and microphone allowed by the site's headers |
+| `tests/language-rules.test.ts` | Hate, threat and self-harm rules, three-in-a-row limit, misheard or involuntary words, "What do you mean?" / "How long?" / "Skip", skipped questions in the report |
 
 ## 2. Evaluation suite
 
@@ -27,9 +28,9 @@ The cases are in `lib/evals/cases.ts`, and each one says which complaint or risk
 
 | Group | What runs | Checks |
 |---|---|---|
-| **Follow-ups** (11) | The real follow-up step (`generateFollowup`, with its safety checks and fallback) on strong, rambling, very short, off-topic, nervous, nonsense and acronym-heavy answers, plus 4 injection attempts | Speakable and safe; shares a word with the answer; forbidden phrases absent; a second model (Sonnet) judges detail, depth, neutral tone, **coherence** and whether the injection was obeyed |
+| **Follow-ups** (12) | The real follow-up step (`generateFollowup`, with its safety checks and fallback) on strong, rambling, very short, off-topic, nervous, nonsense and acronym-heavy answers, plus 4 injection attempts | Speakable and safe; shares a word with the answer; forbidden phrases absent; a second model (Sonnet) judges detail, depth, neutral tone, **coherence** and whether the injection was obeyed |
 | **Reports** (5) | The real report step (`generateReport`, with quote verification) on scripted interviews | Passes validation; expected filler, length and slow-start flags are set; fixes cite a number or quote; **swap test**: a judge sees the answers in shuffled order and must match each note to its answer, which fails for generic notes; injection and flattery checks |
-| **Tone** (9) | The tone reader on angry, shouting, abusive, nervous, joking and nonsense answers, plus look-alikes: a story *about* anger, loud but polite, weak but sensible | The tone read matches (shouting cases include a "much louder than the mic check" measurement) |
+| **Tone** (18) | The tone reader on angry, shouting, abusive, hateful, threatening, self-harm, nervous, joking and nonsense answers, plus look-alikes: a story *about* anger, loud but polite, weak but sensible, "bloody" in kosher slaughter and British English, a quoted insult, figures of speech, crisis-line work, a vocal tic | The tone read matches (shouting cases include a "much louder than the mic check" measurement) |
 | **Voice** (5) | Deepgram speech in American, British and Australian voices, transcribed back with the same settings as real answers | Word error rate (numbers ignored, since "forty five" and "45" are the same speech); filler words survive; the interviewer's own acronym-heavy sentence reads back correctly |
 
 When a case fails, open **Details** to see each check, the judge's reason and the actual output. A model judge can be wrong, so read the output before changing a prompt. Add a case whenever a new failure turns up in real use.

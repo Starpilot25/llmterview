@@ -130,9 +130,11 @@ Found by reading the code, not tried live:
 - A user can mark their own interview as failed, which gives the daily slot back (`app/api/interviews/[id]/fail/route.ts`).
 - The time zone loophole was confirmed live, then fixed.
 
-## Decisions still open
+## Decisions A to F: settled and built
 
-NightScript said the recommendations are good, but that may have meant only the account roles. Claude is confirming before anything is built. The recommendations are Claude's.
+NightScript chose the recommended option for each on Dec 16 (DECISIONS #55 to #59). G was settled by Yonatan (#52).
+
+**Needs Team: rerun the evaluation suite.** It now has 40 cases, and the follow-up and tone prompts changed, so the earlier 30/30 doesn't cover them.
 
 | | Decision | Recommendation |
 |---|---|---|
