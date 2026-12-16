@@ -92,7 +92,7 @@ export function SettingsClient({ initial, account }: { initial: UserSettings; ac
           <p className="muted">Changes save as you make them and apply to your next interview.</p>
         </div>
       </div>
-      <div className="tabs glass" role="tablist" aria-label="Settings sections" onKeyDown={onKey} style={{ marginBottom: 16 }}>
+      <div className="tabs" role="tablist" aria-label="Settings sections" onKeyDown={onKey} style={{ marginBottom: 16 }}>
         {TABS.map((t) => (
           <button
             key={t.id}

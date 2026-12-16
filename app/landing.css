@@ -28,7 +28,6 @@
 @keyframes lp-ring { 0% { transform: scale(.85); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
 @keyframes lp-breathe { 50% { transform: scale(1.03); } }
 @keyframes lp-in { from { opacity: 0; transform: translateY(10px); } }
-@media (prefers-reduced-motion: reduce) { .lp-orb, .lp-ring, .lp-bubble, .lp-pill { animation: none !important; } }
 
 /* On narrow screens the bubbles stack under the orb instead of floating around it. */
 @media (max-width: 760px) {
@@ -45,15 +44,15 @@
 /* How it works: three mini screens */
 .lp-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 @media (max-width: 860px) { .lp-steps { grid-template-columns: minmax(0, 1fr); } }
-.lp-step { border-radius: 28px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.lp-step { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
 .lp-step p { color: var(--on-surface-variant); line-height: 1.5; }
 .lp-step-n { font-size: 13px; font-weight: 700; letter-spacing: .04em; color: var(--primary-text); text-transform: uppercase; }
-.lp-mini { border-radius: 18px; background: color-mix(in srgb, var(--glass-bg-strong) 80%, transparent); border: 1px solid var(--outline-variant); padding: 16px; display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
+.lp-mini { border-radius: 18px; background: var(--field); border: 1px solid var(--outline-variant); padding: 16px; display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
 .lp-mini strong { font-size: 14px; }
 .lp-mini-center { align-items: center; }
 .lp-mini-field { height: 40px; border-radius: 10px; border: 1px solid var(--outline); padding: 0 12px; display: flex; align-items: center; font-size: 14px; color: var(--on-surface-variant); }
-.lp-mini-seg { display: flex; border: 1px solid var(--outline); border-radius: 999px; overflow: hidden; font-weight: 600; }
-.lp-mini-seg span { flex: 1; text-align: center; padding: 9px 4px; white-space: nowrap; }
+.lp-mini-seg { display: flex; border: 1px solid var(--outline); border-radius: 999px; padding: 2px; gap: 2px; font-weight: 600; }
+.lp-mini-seg span { flex: 1; text-align: center; padding: 7px 4px; border-radius: 999px; white-space: nowrap; }
 .lp-mini-seg .on { background: var(--secondary-container); color: var(--on-secondary-container); }
 .lp-mini-ok { font-weight: 700; color: var(--success); }
 .lp-mini-orb { width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.95), rgba(255,255,255,0) 42%), linear-gradient(140deg,#34c38f,#3aa0e0 70%); }
@@ -63,5 +62,5 @@
 @media (prefers-color-scheme: dark) { .lp-mini-flag { color: #ffe08e; } }
 
 .lp-chips { list-style: none; margin: -24px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.lp-chips li { padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+.lp-chips li { padding: 10px 16px; border-radius: 999px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--outline-variant) 60%, transparent); font-size: 14px; font-weight: 600; }
 .lp-foot { text-align: center; max-width: 620px; margin: -32px auto 0; }

@@ -38,11 +38,11 @@ export function TeamView({ interviews, ratings }: { interviews: Interview[]; rat
       </div>
       <div className="stack">
         <div className="tiles">
-          <div className="tile glass"><div className="k">Started</div><div className="v">{started}</div></div>
-          <div className="tile glass"><div className="k">Completed</div><div className="v">{completed}</div></div>
-          <div className="tile glass"><div className="k">Failed</div><div className="v">{failed}</div></div>
-          <div className="tile glass"><div className="k">Report rating</div><div className="v">{avgRating !== null ? `${avgRating.toFixed(1)} of 5` : "—"}</div><div className="tiny muted">{rated.length} rated</div></div>
-          <div className="tile glass"><div className="k">Average AI cost</div><div className="v">{avgCost !== null ? `$${avgCost.toFixed(2)}` : "—"}</div><div className="tiny muted">per started interview</div></div>
+          <div className="card tile"><div className="k">Started</div><div className="v">{started}</div></div>
+          <div className="card tile"><div className="k">Completed</div><div className="v">{completed}</div></div>
+          <div className="card tile"><div className="k">Failed</div><div className="v">{failed}</div></div>
+          <div className="card tile"><div className="k">Report rating</div><div className="v">{avgRating !== null ? `${avgRating.toFixed(1)} of 5` : "—"}</div><div className="tiny muted">{rated.length} rated</div></div>
+          <div className="card tile"><div className="k">Average AI cost</div><div className="v">{avgCost !== null ? `$${avgCost.toFixed(2)}` : "—"}</div><div className="tiny muted">per started interview</div></div>
         </div>
         <section className="card">
           <h2 style={{ marginBottom: 12 }}>All interviews</h2>

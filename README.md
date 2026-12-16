@@ -26,7 +26,7 @@ Built from `AI_Interview_Simulator_v1_Spec.md` for the class project.
 | Team view | (Team/Instructor only) Summary tiles, every interview including failed and user-deleted ones, transcript, audio, report, rating and full **AI call logs** (step, prompt version, model, input, output, time, cost, error), export as JSON (no audio) or CSV. |
 | Help | How it works, measure definitions, privacy, troubleshooting. |
 | Settings | **General:** default length and role, preferred microphone. **Advanced:** "+2 minutes" when time runs out, camera self-view (never recorded), focus mode. **Account:** your details, the recording notice, sign out. |
-| Look | Material Design 3 structure with Liquid Glass surfaces, floating-label text fields, native system fonts, automatic dark mode, responsive down to phones. Checked against WCAG 2.2 AA. |
+| Look | Material Design 3 structure with solid cards and Liquid Glass controls, bars and menus, floating-label text fields, native system fonts, automatic dark mode, responsive down to phones. Checked against WCAG 2.2 AA. |
 
 ## Architecture
 

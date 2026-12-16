@@ -73,7 +73,7 @@ Next.js 16.5 (App Router, React 19, TypeScript) · Firebase Admin only (Firestor
 
 - **Ask when something is undefined or ambiguous; don't assume.** The owner said this at the start and it still applies. Use multiple-choice questions with a recommended option. Record each answer in `DECISIONS.md`.
 - Consider whether a subagent on a cheaper model fits a task (for example, Sonnet for web research).
-- Design: Material Design with Liquid Glass where they conflict, the OS system font, phone support, WCAG 2.2 AA.
+- Design: Material Design with solid content, and Liquid Glass only on controls and floating layers (decision 68), the OS system font, phone support, WCAG 2.2 AA.
 - **Secrets:** never read, type or commit keys. The owner pastes secrets into Render themselves. `.env*` and service-account JSON are gitignored. Run `npm run scan-secrets` before every push.
 - Terms of service, account settings, permanent deletions and spending need the owner's explicit OK. Running the eval suite costs under $1 per run and has been accepted as part of testing.
 - **After each change:** typecheck, `npm test`, build, scan-secrets, commit, push to `main`, then mirror the changed files to the owner's folder. Stage the device copies first, confirm they match the previous commit, then write them back with the expected modification times so an edit of theirs is never overwritten.

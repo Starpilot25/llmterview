@@ -47,7 +47,7 @@ export function AppNav({ name, email, picture, isStaff, role, currentPath }: { n
           {menu ? (
             <>
               <div style={{ position: "fixed", inset: 0, zIndex: 40 }} onClick={() => setMenu(false)} />
-              <div className="glass popover" style={{ position: "absolute", right: 0, top: 52, zIndex: 41, borderRadius: 20, padding: 16, minWidth: 240 }}>
+              <div className="glass popover" style={{ position: "absolute", right: 0, top: 52, zIndex: 41, borderRadius: 16, padding: 16, minWidth: 240 }}>
                 <div style={{ fontWeight: 650 }}>{name}</div>
                 <div className="muted small">{email}</div>
                 {role !== "user" ? <span className="chip info" style={{ marginTop: 8 }}>{role === "team" ? "Team account" : "Instructor account"}</span> : null}

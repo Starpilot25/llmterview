@@ -99,10 +99,13 @@ export function HistoryClient({ rows: initial }: { rows: Row[] }) {
           <h1>History</h1>
           <p className="muted">Every interview you&apos;ve done, newest first. Open one to see its report, transcript and audio.</p>
         </div>
-        <Link href="/setup" className="btn btn-filled">
-          <Icon name="add" />
-          New interview
-        </Link>
+        {/* An empty list has its own start button below */}
+        {rows.length ? (
+          <Link href="/setup" className="btn btn-filled">
+            <Icon name="add" />
+            New interview
+          </Link>
+        ) : null}
       </div>
       <div className="stack">
         <ProgressChart rows={rows} />

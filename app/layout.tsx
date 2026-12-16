@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Reveal } from "@/components/Reveal";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <span />
         </div>
         {children}
+        <Reveal />
       </body>
     </html>
   );

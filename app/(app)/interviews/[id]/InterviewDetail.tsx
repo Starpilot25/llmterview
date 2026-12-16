@@ -511,7 +511,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
           </div>
         </div>
         <div className="row">
-          <div className="tabs glass" role="tablist">
+          <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === "report"} onClick={() => setTab("report")}>Report</button>
             <button role="tab" aria-selected={tab === "transcript"} onClick={() => setTab("transcript")}>Transcript &amp; audio</button>
             {props.aiCalls ? <button role="tab" aria-selected={tab === "logs"} onClick={() => setTab("logs")}>AI call logs</button> : null}
@@ -589,7 +589,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
             New interview
           </Link>
           <span className="spacer" />
-          <button className="btn btn-danger-text" onClick={() => setConfirmDel(true)}>
+          <button className="btn btn-danger" onClick={() => setConfirmDel(true)}>
             <Icon name="delete" size={18} />
             Delete
           </button>

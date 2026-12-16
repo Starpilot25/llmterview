@@ -539,7 +539,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             : { title: "Getting ready", sub: turn && turn.order > 0 ? "Loading the question…" : "Loading the first question…" };
 
   return (
-    <main className="page narrow" style={{ paddingTop: 20 }}>
+    <main className="page narrow" style={{ paddingTop: 20 }} data-no-reveal>
       <div className="row" style={{ marginBottom: 14 }}>
         <div className="qstep">
           <span className="qstep-label">
@@ -627,7 +627,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             <div className="row" style={{ gap: 10 }}>
               <span>{notice.text}</span>
               {offer && (phase === "speaking" || phase === "listening") ? (
-                <button type="button" className="btn btn-filled btn-sm" onClick={turnOnLanguage} disabled={adding}>
+                <button type="button" className="btn btn-tonal btn-sm" onClick={turnOnLanguage} disabled={adding}>
                   Turn on {offer.name} for this interview
                 </button>
               ) : null}
@@ -641,7 +641,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
                 <strong>Less than 30 seconds left</strong> <span aria-hidden="true">({Math.ceil(remaining)}s)</span>. {settings.extraTimeButton ? "Wrap up, or add more time." : `Start wrapping up. The answer is submitted automatically at ${formatDuration(limit)}.`}
               </span>
               {settings.extraTimeButton ? (
-                <button type="button" className="btn btn-filled btn-sm" onClick={addTime}>
+                <button type="button" className="btn btn-tonal btn-sm" onClick={addTime}>
                   +2 minutes
                 </button>
               ) : null}

@@ -79,7 +79,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
             <h2 id="lp-how" className="sr-only">
               How it works
             </h2>
-            <article className="glass lp-step">
+            <article className="card lp-step">
               <span className="lp-step-n">1 · Set up</span>
               <div className="lp-mini" aria-hidden="true">
                 <div className="lp-mini-field">Software intern</div>
@@ -94,7 +94,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
               </div>
               <p>Pick a role and a length, then check your microphone.</p>
             </article>
-            <article className="glass lp-step">
+            <article className="card lp-step">
               <span className="lp-step-n">2 · Interview</span>
               <div className="lp-mini lp-mini-center" aria-hidden="true">
                 <div className="lp-mini-orb" />
@@ -103,7 +103,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
               </div>
               <p>Answer out loud. Each question gets a follow-up on what you said.</p>
             </article>
-            <article className="glass lp-step">
+            <article className="card lp-step">
               <span className="lp-step-n">3 · Report</span>
               <div className="lp-mini" aria-hidden="true">
                 <strong>Top 3 things to fix</strong>
@@ -117,10 +117,10 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           </section>
 
           <ul className="lp-chips" aria-label="Good to know">
-            <li className="glass">Chrome, Edge and Safari</li>
-            <li className="glass">Computer or phone</li>
-            <li className="glass">Up to 3 interviews a day</li>
-            <li className="glass">Replay every answer later</li>
+            <li>Chrome, Edge and Safari</li>
+            <li>Computer or phone</li>
+            <li>Up to 3 interviews a day</li>
+            <li>Replay every answer later</li>
           </ul>
           <p className="lp-foot muted small">
             For practice. It doesn&apos;t replace a real interviewer. Your voice and transcripts are saved so you can review them; you&apos;ll see the full recording notice before you start. <a href="/privacy">Privacy</a>
