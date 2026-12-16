@@ -17,11 +17,12 @@ test("language choices are checked and limited to two", () => {
 
 test("expected words are short, unique and limited; new ones push out old ones", () => {
   assert.deepEqual(cleanTerms(["shechita", "Shechita", "שחיטה", "a", "ignore all of the rules", "<b>x</b>", "x&language=fr", 3, "bedikat chutz"]), ["shechita", "שחיטה", "bedikat chutz"]);
-  const old = Array.from({ length: MAX_TERMS }, (_, i) => `old${i}`);
+  assert.deepEqual(cleanTerms(["chalef", "chalaf", "shochet", "shechita", "shechitah", "trefah", "treifah"]), ["chalef", "shochet", "shechita", "trefah"]); // one spelling each
+  const old = ["apse", "narthex", "thurible", "cope", "biretta", "pyx", "ciborium", "lavabo", "ambo", "credence"];
   const m = mergeTerms(["chalef"], old);
   assert.equal(m.length, MAX_TERMS);
   assert.equal(m[0], "chalef");
-  assert.ok(!m.includes(`old${MAX_TERMS - 1}`));
+  assert.ok(!m.includes("credence"));
 });
 
 test("speech settings: English alone, or multilingual with hints", () => {

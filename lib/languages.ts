@@ -30,8 +30,10 @@ const BY_CODE = new Map(LANGUAGES.map((l) => [l.code, l]));
 
 /** More languages at once make mishearing likelier. */
 export const MAX_EXTRA_LANGUAGES = 2;
-/** Long lists pull ordinary words toward lookalikes ("chalef" became "challah" in testing), so keep it short. */
-export const MAX_TERMS = 20;
+/** Long lists pull ordinary words toward lookalikes ("nicks" became "nikkah" in testing), so keep it short. */
+export const MAX_TERMS = 10;
+/** Twice as many with another language on, since its words are listed in both alphabets. */
+export const maxTerms = (languages: string[]) => (languages.length ? MAX_TERMS * 2 : MAX_TERMS);
 
 export function languageName(code: string): string {
   return BY_CODE.get(code)?.name ?? code;
@@ -41,6 +43,14 @@ export function cleanLanguages(x: unknown): string[] {
   if (!Array.isArray(x)) return [];
   return [...new Set(x.filter((c): c is string => typeof c === "string" && BY_CODE.has(c)))].slice(0, MAX_EXTRA_LANGUAGES);
 }
+
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) row = row.reduce<number[]>((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : i], []);
+  return row[b.length];
+}
+/** The same word in another spelling, such as "chalef" and "chalaf". Two spellings only compete with each other. */
+const sameTerm = (a: string, b: string) => a === b || (a[0] === b[0] && Math.min(a.length, b.length) >= 4 && distance(a, b) <= (Math.max(a.length, b.length) >= 8 ? 2 : 1));
 
 /** Expected words from a model reply: short, letters only, no duplicates. */
 export function cleanTerms(x: unknown, max = MAX_TERMS): string[] {
@@ -52,7 +62,7 @@ export function cleanTerms(x: unknown, max = MAX_TERMS): string[] {
     const t = raw.trim().replace(/\s+/g, " ");
     if (t.length < 2 || t.length > 40 || t.split(" ").length > 3 || !/^[\p{L}\p{M}\p{N}' ’׳״"-]+$/u.test(t)) continue;
     const k = t.toLowerCase();
-    if (seen.has(k)) continue;
+    if ([...seen].some((s) => sameTerm(s, k))) continue;
     seen.add(k);
     out.push(t);
     if (out.length >= max) break;
@@ -61,7 +71,7 @@ export function cleanTerms(x: unknown, max = MAX_TERMS): string[] {
 }
 
 /** The newest words come first, so the oldest drop out when the list is full. */
-export const mergeTerms = (fresh: string[], old: string[]) => cleanTerms([...fresh, ...old]);
+export const mergeTerms = (fresh: string[], old: string[], max = MAX_TERMS) => cleanTerms([...fresh, ...old], max);
 
 /** Language settings for a Deepgram request, the same for the live transcript and the saved one. */
 export function sttLanguageParams(languages: string[], terms: string[]): [string, string][] {
@@ -95,7 +105,7 @@ export function unexpectedLanguage(words: Pick<Word, "w" | "l" | "c">[], on: str
   return LANGUAGES.find((l) => base(l.code) === top)?.code ?? null;
 }
 
-const UM = /^(um+|uh+|uhm+|mhmm|mm-mm|uh-uh|uh-huh|nuh-uh)$/;
+const UM = /^(u+m+|u+h+m*|h+m+|m{2,}|e+h+|e+r+m*|a+h+|mhmm|mm-mm|uh-uh|uh-huh|nuh-uh)$/;
 const isUm = (w: string) => UM.test(w.toLowerCase().replace(/[^a-z-]/g, ""));
 
 /**

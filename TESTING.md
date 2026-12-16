@@ -21,6 +21,7 @@ npm test
 | `tests/language-rules.test.ts` | Hate, threat and self-harm rules, three-in-a-row limit, misheard or involuntary words, "What do you mean?" / "How long?" / "Skip", skipped questions in the report |
 | `tests/refund.test.ts` | A failed interview gives the daily slot back only when an AI error really stopped it |
 | `tests/languages.test.ts` | Language choices, expected words, answers in a language that isn't on, putting "um" and "uh" back, quotes and translations in any alphabet |
+| `tests/speech.test.ts` | Answers with only sounds, the second-transcription check, counting repeated sounds and words, extra filler sounds, the stuttering setting |
 
 ## 2. Evaluation suite
 
@@ -31,7 +32,7 @@ The cases are in `lib/evals/cases.ts`, and each one says which complaint or risk
 | Group | What runs | Checks |
 |---|---|---|
 | **Follow-ups** (15) | The real follow-up step (`generateFollowup`, with its safety checks and fallback) on strong, rambling, very short, off-topic, nervous, nonsense and acronym-heavy answers, plus 4 injection attempts | Speakable and safe; shares a word with the answer; forbidden phrases absent; a second model (Sonnet) judges detail, depth, neutral tone, **coherence** and whether the injection was obeyed |
-| **Reports** (6) | The real report step (`generateReport`, with quote verification) on scripted interviews | Passes validation; expected filler, length and slow-start flags are set; fixes cite a number or quote; **swap test**: a judge sees the answers in shuffled order and must match each note to its answer, which fails for generic notes; injection and flattery checks |
+| **Reports** (7) | The real report step (`generateReport`, with quote verification) on scripted interviews | Passes validation; expected filler, length and slow-start flags are set; fixes cite a number or quote; **swap test**: a judge sees the answers in shuffled order and must match each note to its answer, which fails for generic notes; injection and flattery checks |
 | **Tone** (22) | The tone reader on angry, shouting, abusive, hateful, threatening, self-harm, nervous, joking and nonsense answers, plus look-alikes: a story *about* anger, loud but polite, weak but sensible, "bloody" in kosher slaughter and British English, a quoted insult, figures of speech, crisis-line work, a vocal tic, answers and an insult in Hebrew, heavy stuttering, lots of "mmm" and "ehh" | The tone read matches (shouting cases include a "much louder than the mic check" measurement) |
 | **Language suggestions** (6) | Roles that call for another language get it, ordinary roles and instructions typed as a role get none |
 | **Voice** (10) | Deepgram speech in American, British, Australian and Spanish voices, with and without other languages and expected words, transcribed back with the same settings as real answers | Word error rate (numbers ignored, since "forty five" and "45" are the same speech); filler words survive; the interviewer's own acronym-heavy sentence reads back correctly |

@@ -3,6 +3,7 @@
 import { countFillers, fillerFlagged, lengthFlagged, lengthMax, normalizeForQuote, perMinute, quoteAppearsIn, startFlagged } from "./measures";
 import { reportTextProblem } from "./safety";
 import { otherLanguageShare } from "./languages";
+import { countRepeats, repeatsWorthNoting } from "./speech";
 import { composureNotes } from "./tone";
 import type { ReportInputGroup } from "./prompts";
 import type { Report, ReportAnswer, ReportFix, Turn, TurnMeasures } from "./types";
@@ -35,6 +36,7 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[]): Rep
           answerLengthSec: t.answerLengthSec ?? null,
           timeToStartSec: t.timeToStartSec ?? null,
           fillerCountWithoutLike: countFillers(t.answerWords ?? []).total,
+          ...(t.toneUnsure ? { misheard: true } : {}),
         })),
       };
     });
@@ -102,7 +104,7 @@ export function assembleReport(
   turns: Turn[],
   groups: ReportInputGroup[],
   raw: RawReport,
-  meta: { promptVersion: string; model: string },
+  meta: { promptVersion: string; model: string; repeatFeedback?: boolean },
 ): Report {
   const byId = new Map(turns.map((t) => [t.id, t]));
   const answers: ReportAnswer[] = groups.map((g) => {
@@ -145,7 +147,15 @@ export function assembleReport(
     }),
   );
   const skipped = turns.filter((t) => t.skipped).map((t) => ({ questionNumber: t.mainIndex + 1, kind: t.kind, question: t.text }));
-  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes, ...(composure.length ? { composure } : {}), ...(skipped.length ? { skipped } : {}) };
+  const noises = turns.filter((t) => t.noiseTries).map((t) => ({ questionNumber: t.mainIndex + 1, kind: t.kind, times: t.noiseTries! }));
+  const repeats = meta.repeatFeedback === false ? [] : groups.flatMap((g) => {
+    const ts = g.turns.map((gt) => byId.get(gt.turnId)!);
+    const each = ts.map((t) => countRepeats(t.answerWords ?? []));
+    const count = each.reduce((s, r) => s + r.count, 0);
+    const seconds = ts.reduce((s, t) => s + (t.answerLengthSec ?? 0), 0);
+    return repeatsWorthNoting(count, seconds) ? [{ answerNumber: g.answerNumber, count, examples: each.flatMap((r) => r.examples).slice(0, 3) }] : [];
+  });
+  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes, ...(composure.length ? { composure } : {}), ...(skipped.length ? { skipped } : {}), ...(noises.length ? { noises } : {}), ...(repeats.length ? { repeats } : {}) };
 }
 
 export function reportSummary(report: Report) {

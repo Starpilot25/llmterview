@@ -203,6 +203,16 @@ export async function transcribe(
   return any && unexpected ? { ...any, unexpected } : { ...english, unexpected: null };
 }
 
+/**
+ * A second opinion on the same recording, from a different transcription mode. Used before an answer is held
+ * against someone, because hums and groans can come back as confident swearing (DECISIONS.md #68). Null on failure.
+ */
+export async function listenAgain(ctx: Ctx, audio: ArrayBuffer, mime: string, audioRef: string, words: Word[], languages: string[]): Promise<Word[] | null> {
+  const other = words.filter((w) => w.l);
+  const language = other.length / Math.max(1, words.length) > 0.5 ? other[0].l! : languages.length ? "en" : "multi";
+  return listen(ctx, audio, mime, audioRef, [["language", language]], "language check: second opinion").then((r) => r.words, () => null);
+}
+
 /** Text to speech (Deepgram Aura-2). Returns MP3 bytes. */
 export async function speak(ctx: Ctx, text: string, voice: string = MODELS.tts): Promise<Buffer> {
   const t0 = Date.now();

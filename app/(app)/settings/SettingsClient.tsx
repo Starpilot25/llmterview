@@ -203,6 +203,14 @@ export function SettingsClient({ initial, account }: { initial: UserSettings; ac
             checked={s.focusMode}
             onChange={(v) => save({ focusMode: v }, v ? "Focus mode is on" : "Focus mode is off")}
           />
+          <Switch
+            id="repeats"
+            icon="replay"
+            label="Feedback on stuttering and repeated words"
+            description="The report points out when sounds or words were often repeated, since a real interviewer may notice. Turn this off if you stutter, or just don't want it mentioned. Either way, the interviewer never comments on it, and it never counts as rambling or nerves."
+            checked={s.repeatFeedback}
+            onChange={(v) => save({ repeatFeedback: v }, v ? "Feedback on repeated words is on" : "Feedback on repeated words is off")}
+          />
         </section>
       ) : null}
 

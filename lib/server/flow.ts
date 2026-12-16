@@ -1,14 +1,16 @@
 import "server-only";
 import { detectInjection, dropScolding, followupProblem, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
 import { col, bucket } from "./firebase";
-import { claudeJson, logAiCall, transcribe } from "./ai";
+import { claudeJson, listenAgain, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
 import { getReport, getTurns, touch } from "./data";
 import { followupPrompt, languagesPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, termsPrompt, tonePrompt } from "../prompts";
-import { cleanLanguages, cleanTerms, languageName, MAX_EXTRA_LANGUAGES, mergeTerms } from "../languages";
-import { decideToneResponse, describeLoudness, MAX_IN_A_ROW, MODEL_TONES, resolveTone, type EndReason, type Loudness, type ModelTone, type Tone } from "../tone";
+import { cleanLanguages, cleanTerms, languageName, MAX_EXTRA_LANGUAGES, maxTerms, mergeTerms } from "../languages";
+import { CONDUCT, decideToneResponse, describeLoudness, MAX_IN_A_ROW, MODEL_TONES, resolveTone, type EndReason, type Loudness, type ModelTone, type Tone } from "../tone";
 import { MODELS, sttCost } from "../pricing";
 import { timing } from "../measures";
+import { heardAgain, isNoiseOnly, sameSpeech } from "../speech";
+import { sanitizeSettings } from "../settings";
 import { askKind, type AskKind } from "../repeat";
 import { assembleReport, buildReportInput, reportSummary, validateRawReport } from "../report";
 import type { Interview, Report, Turn, Word } from "../types";
@@ -49,7 +51,7 @@ export async function prepareInterview(i: Interview): Promise<Turn> {
         reasoning: { effort: "low", thinking: "off" },
         validate: (x) => {
           const q = (x as { questions?: unknown }).questions;
-          const terms = cleanTerms((x as { terms?: unknown }).terms);
+          const terms = cleanTerms((x as { terms?: unknown }).terms, maxTerms(i.languages ?? []));
           if (!Array.isArray(q) || q.length < i.numQuestions || q.some((s) => typeof s !== "string" || !s.trim())) {
             throw new Error("Wrong number of questions");
           }
@@ -76,7 +78,7 @@ function extFor(mime: string) {
 }
 
 export type SubmitResult =
-  | { kind: "empty" }
+  | { kind: "empty"; noise?: boolean }
   | { kind: "ask"; ask: AskKind }
   | { kind: "language"; code: string; name: string; canAdd: boolean }
   | { kind: "next"; turn: ReturnType<typeof publicTurn> }
@@ -98,13 +100,14 @@ export async function submitAnswer(
   const ctx = { interviewId: i.id, uid: i.ownerUid };
 
   // Nothing heard: ask again, but not forever (DECISIONS.md #57).
-  const nothingHeard = async (): Promise<SubmitResult> => {
+  // Only sounds ("mmm", "ehh") count the same way, and are noted.
+  const nothingHeard = async (noise = false): Promise<SubmitResult> => {
     if (input.endAfter) return { kind: "empty" };
     const emptyTries = (turn.emptyTries ?? 0) + 1;
-    await col.turns(i.id).doc(turn.id).update({ emptyTries });
+    await col.turns(i.id).doc(turn.id).update({ emptyTries, ...(noise ? { noiseTries: (turn.noiseTries ?? 0) + 1 } : {}) });
     if (emptyTries >= MAX_IN_A_ROW) return { kind: "done", status: await finish(i, "silence") };
     await touch(i.id);
-    return { kind: "empty" }; // spec: never move on with an empty answer
+    return { kind: "empty", ...(noise ? { noise } : {}) }; // spec: never move on with an empty answer
   };
 
   if (!turn.answerTranscript) {
@@ -122,6 +125,7 @@ export async function submitAnswer(
     }
     const { transcript, words, durationSec, unexpected } = await transcribe(ctx, input.audio, mime, `gs://${path}`, { languages: i.languages, terms: i.terms });
     if (!transcript.trim() || !words.length) return nothingHeard();
+    if (isNoiseOnly(words)) return nothingHeard(true);
     // A whole answer in a language that isn't turned on: ask for English, with no warning and no tone check.
     // When the candidate is ending the interview there's no second try, so the answer is kept as it is.
     if (unexpected && !input.endAfter) {
@@ -161,7 +165,14 @@ export async function submitAnswer(
   }
 
   // Tone of this answer, read while the follow-up is written (so it adds no wait). Never blocks the interview.
-  const toneP: Promise<Tone | null> = turn.tone ? Promise.resolve(turn.tone) : classifyTone(ctx, i.id, turn, i.targetRole);
+  const audio = input.audio;
+  const again = audio ? () => listenAgain(ctx, audio, input.mime || "audio/webm", `gs://${turn.answerAudioPath}`, turn.answerWords ?? [], i.languages ?? []) : null;
+  const toneP: Promise<Tone | "noise" | null> = turn.tone ? Promise.resolve(turn.tone) : classifyTone(ctx, i.id, turn, i.targetRole, again);
+  // The "words" turned out to be sounds: take the answer back and ask again.
+  const onlyNoise = async (): Promise<SubmitResult> => {
+    await col.turns(i.id).doc(turn.id).update({ answerTranscript: null, answerWords: null, answeredAt: null, answerLengthSec: null, timeToStartSec: null, injectionSignals: null });
+    return nothingHeard(true);
+  };
   const earlierTones = turns.filter((t) => t.order < turn.order).map((t) => t.tone);
   const respond = async (tone: Tone | null) => {
     const d = decideToneResponse(tone, earlierTones);
@@ -170,7 +181,9 @@ export async function submitAnswer(
   };
 
   if (input.endAfter) {
-    const r = await respond(await toneP);
+    const tone = await toneP;
+    if (tone === "noise") return onlyNoise();
+    const r = await respond(tone);
     return { kind: "done", status: await finish(i, r.end ? r.why : "user") };
   }
 
@@ -188,6 +201,7 @@ export async function submitAnswer(
       .map((t) => t.answerTranscript ?? "")
       .join("\n");
     const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, main.text, answerSoFar).catch((e: Error) => e), toneP, termsP]);
+    if (tone === "noise") return onlyNoise();
     const r = await respond(tone);
     if (r.end) return { kind: "done", status: await finish(i, r.why) }; // even if the follow-up failed
     if (followup instanceof Error) throw followup;
@@ -196,6 +210,7 @@ export async function submitAnswer(
   }
   const nextMain = turn.mainIndex + 1;
   const [tone] = await Promise.all([toneP, termsP]);
+  if (tone === "noise") return onlyNoise();
   const r = await respond(tone);
   if (r.end) return { kind: "done", status: await finish(i, r.why) }; // also after the last answer
   if (nextMain < i.numQuestions) {
@@ -208,7 +223,7 @@ export async function submitAnswer(
 /** Words the speech service should expect next (DECISIONS.md #66). Runs beside the follow-up, so it adds no wait, and never fails the interview. */
 async function updateTerms(ctx: AiCtx, i: Interview, question: string, answer: string, nextQuestion: string | null): Promise<void> {
   const fresh = await expectedTerms(ctx, i.targetRole, question, answer, nextQuestion, i.languages ?? []);
-  if (fresh.length) await col.interviews().doc(i.id).update({ terms: mergeTerms(fresh, i.terms ?? []) }).catch(() => {});
+  if (fresh.length) await col.interviews().doc(i.id).update({ terms: mergeTerms(fresh, i.terms ?? [], maxTerms(i.languages ?? [])) }).catch(() => {});
 }
 
 export async function expectedTerms(ctx: AiCtx, targetRole: string | null, question: string, answer: string, nextQuestion: string | null, languages: string[]): Promise<string[]> {
@@ -221,7 +236,7 @@ export async function expectedTerms(ctx: AiCtx, targetRole: string | null, quest
       maxTokens: 600,
       timeoutMs: 6000,
       reasoning: { effort: "low", thinking: "off" },
-      validate: (x) => cleanTerms((x as { terms?: unknown }).terms),
+      validate: (x) => cleanTerms((x as { terms?: unknown }).terms, maxTerms(languages)),
     });
   } catch {
     return [];
@@ -341,7 +356,7 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ma
 }
 
 /** Runs the report model and turns its reply into a Report. Shared by live interviews and the evaluation suite. */
-export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[]): Promise<Report | null> {
+export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], repeatFeedback = true): Promise<Report | null> {
   const groups = buildReportInput(plannedQuestions, turns);
   if (!groups.length) return null;
   const p = reportPrompt(targetRole, groups);
@@ -355,20 +370,27 @@ export async function generateReport(ctx: AiCtx, interviewId: string, targetRole
     reasoning: { effort: "medium", thinking: "adaptive" },
     validate: validateRawReport(groups),
   });
-  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report });
+  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report, repeatFeedback });
 }
 
 /** Reads one answer's tone and saves it on the turn. Returns null (and logs) on any failure: tone is never worth failing an interview over. */
-export async function classifyTone(ctx: AiCtx, interviewId: string, t: Turn, targetRole: string | null): Promise<Tone | null> {
+export async function classifyTone(ctx: AiCtx, interviewId: string, t: Turn, targetRole: string | null, again: (() => Promise<Word[] | null>) | null): Promise<Tone | "noise" | null> {
   const r = await classifyToneText(ctx, t.text, t.answerTranscript ?? "", t.loudness ?? null, targetRole, t.answerWords);
   if (!r) return null;
+  const conduct = CONDUCT.includes(r.tone as ModelTone);
+  // Before an answer counts against someone, a second transcription has to agree (DECISIONS.md #68).
+  if (again && (conduct || r.tone === "nonsense" || r.unsure)) {
+    const second = await again();
+    if (second && !sameSpeech(t.answerWords ?? [], second)) return "noise";
+    if (conduct && (!second || !heardAgain(r.words, second))) Object.assign(r, { tone: "neutral", unsure: true });
+  }
   await col.turns(interviewId).doc(t.id).update({ tone: r.tone, toneEvidence: r.evidence, ...(r.unsure ? { toneUnsure: true } : {}) }).catch(() => {});
   t.tone = r.tone;
   return r.tone;
 }
 
 /** The classifier itself (also used by the evaluation suite). */
-export async function classifyToneText(ctx: AiCtx, question: string, answer: string, loudness: Loudness | null, targetRole: string | null = null, heard: Word[] | null = null): Promise<{ tone: Tone; evidence: string | null; unsure: boolean } | null> {
+export async function classifyToneText(ctx: AiCtx, question: string, answer: string, loudness: Loudness | null, targetRole: string | null = null, heard: Word[] | null = null): Promise<{ tone: Tone; evidence: string | null; unsure: boolean; words: string[] } | null> {
   if (!answer.trim()) return null;
   try {
     const p = tonePrompt(question, answer, describeLoudness(loudness), targetRole);
@@ -386,7 +408,7 @@ export async function classifyToneText(ctx: AiCtx, question: string, answer: str
         return { tone: o.tone as ModelTone, evidence: typeof o.evidence === "string" ? o.evidence.slice(0, 200) : null, words: Array.isArray(o.words) ? o.words.filter((w): w is string => typeof w === "string").slice(0, 20) : [], involuntary: o.involuntary === true };
       },
     });
-    return { ...resolveTone(r, loudness, heard), evidence: r.evidence };
+    return { ...resolveTone(r, loudness, heard), evidence: r.evidence, words: r.words };
   } catch {
     return null;
   }
@@ -436,8 +458,10 @@ export async function ensureReport(i: Interview): Promise<ReportResult> {
     return { kind: "no_answers" };
   }
   await col.interviews().doc(i.id).update({ reportStatus: "pending", reportError: null });
+  const owner = (await col.accounts().doc(i.ownerUid).get()).data();
+  const { repeatFeedback } = sanitizeSettings(owner?.settings);
   try {
-    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns))!;
+    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, repeatFeedback))!;
     await col.reports().doc(i.id).set(report);
     await col.interviews().doc(i.id).update({ reportStatus: "ready", reportError: null, summary: reportSummary(report) });
     return { kind: "ready", report };

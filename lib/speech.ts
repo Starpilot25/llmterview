@@ -1,0 +1,79 @@
+// What was really said: noises, misheard words and repeated sounds (DECISIONS.md #68-70). Pure, unit-tested.
+import type { Word } from "./types";
+
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+const tokens = (words: Pick<Word, "w">[]) => words.map((w) => bare(w.w)).filter(Boolean);
+
+/** Hums, hesitation sounds, and single consonants, which is how the speech service writes "ffff" or "shhh". */
+const NOISE = /^(?:m*h*m+|u+h+m*|u+m+|e+h+|a+h+|o+h+|e+r+m*|h+u+h+|u+huh|f+|s+h*|[b-df-hj-np-tv-z])$/;
+
+/** True when nothing in it is a word. */
+export function isNoiseOnly(words: Pick<Word, "w">[]): boolean {
+  const t = tokens(words);
+  return t.length > 0 && t.every((w) => NOISE.test(w));
+}
+
+/** Two separate transcriptions of real speech mostly agree. Of hums and groans, each makes up different words. */
+export function sameSpeech(a: Pick<Word, "w">[], b: Pick<Word, "w">[]): boolean {
+  const x = tokens(a);
+  const y = tokens(b);
+  const left = [...y];
+  let shared = 0;
+  for (const w of x) {
+    const k = left.indexOf(w);
+    if (k < 0) continue;
+    left.splice(k, 1);
+    shared++;
+  }
+  return shared / Math.max(1, x.length, y.length) >= 0.34;
+}
+
+const COMMON = new Set("you your youre the and are for that this they them those these all with was were not but have".split(" "));
+/** Did the second transcription hear the offending words too? Needs at least one telling word, and half of them. */
+export function heardAgain(offending: string[], second: Pick<Word, "w">[]): boolean {
+  const wanted = [...new Set(offending.flatMap((s) => s.split(/\s+/)).map(bare).filter((w) => w.length > 2 && !COMMON.has(w)))];
+  if (!wanted.length) return true; // nothing to look for, so this check can't say
+  const got = new Set(tokens(second));
+  return wanted.filter((w) => got.has(w)).length >= wanted.length / 2;
+}
+
+/** Said twice on purpose: emphasis, or ordinary grammar ("I know that that works"). */
+const FINE_TWICE = new Set("very really so no yes yeah okay ok bye many much long far that had more well never always please now there knock blah".split(" "));
+
+/**
+ * Sounds and words said again before going on: "I I I was", "w-w-was", "r r robotics".
+ * Returns how many extra times, and up to three examples as transcribed.
+ */
+export function countRepeats(words: Pick<Word, "w">[]): { count: number; examples: string[] } {
+  const raw = words.map((w) => w.w.replace(/[.,!?;:…]+$/u, "")).filter((w) => bare(w) && !NOISE_FILLER.test(bare(w)));
+  let count = 0;
+  const examples: string[] = [];
+  let run: string[] = [];
+  const close = () => {
+    if (run.length > 1 && examples.length < 3) examples.push(run.join(" "));
+    run = [];
+  };
+  for (let i = 0; i < raw.length; i++) {
+    const parts = raw[i].split("-");
+    // "w-w-was" written as one word: each short part starts the next one
+    const inside = parts.slice(0, -1).filter((p, k) => bare(p).length <= 3 && bare(parts[k + 1]).startsWith(bare(p)) && bare(p)).length;
+    const me = bare(inside ? parts[0] : raw[i]);
+    const next = i + 1 < raw.length ? bare(raw[i + 1].split("-")[0]) : "";
+    const again = !!next && ((me === next && !FINE_TWICE.has(me)) || (me.length === 1 && me !== "i" && me !== "a" && next.startsWith(me)));
+    count += inside + (again ? 1 : 0);
+    if (inside && !again && !run.length) {
+      if (examples.length < 3) examples.push(raw[i]);
+      continue;
+    }
+    if (again || run.length) run.push(raw[i]);
+    if (!again) close();
+  }
+  close();
+  return { count, examples };
+}
+const NOISE_FILLER = /^(?:u+h+m*|u+m+|h+m+|m{2,}|e+h+|e+r+m*|a+h+)$/;
+
+/** Everyone repeats a word now and then, so it's only worth a note when it happens often (like fillers: over 5 a minute). */
+export function repeatsWorthNoting(count: number, seconds: number | null | undefined): boolean {
+  return count >= 3 && !!seconds && count / (seconds / 60) > 5;
+}

@@ -79,6 +79,29 @@ function ReportBody({ report }: { report: Report }) {
           </ul>
         </section>
       ) : null}
+      {report.repeats?.length ? (
+        <section className="card stack" aria-labelledby="repeats">
+          <h2 id="repeats">Repeated sounds and words</h2>
+          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
+            {report.repeats.map((r) => (
+              <li key={r.answerNumber}>Answer {r.answerNumber}: about {r.count} times, for example {r.examples.map((e) => `"${e}"`).join(", ")}.</li>
+            ))}
+          </ul>
+          <p className="muted small" style={{ margin: 0 }}>
+            A real interviewer may notice this. Slowing down and pausing between phrases can help. If you stutter, or don&apos;t want this mentioned, turn it off in <a href="/settings#advanced">Settings → Advanced</a>. It doesn&apos;t affect anything else in this report.
+          </p>
+        </section>
+      ) : null}
+      {report.noises?.length ? (
+        <section className="card stack" aria-labelledby="noises">
+          <h2 id="noises">Sounds without words</h2>
+          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
+            {report.noises.map((n, k) => (
+              <li key={k}>{n.kind === "question" ? `Question ${n.questionNumber}` : `Follow-up to question ${n.questionNumber}`}: {n.times === 1 ? "one attempt" : `${n.times} attempts`} had only sounds like &ldquo;mmm&rdquo; or &ldquo;ehh&rdquo;, so the question was asked again.</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {report.skipped?.length ? (
         <section className="card stack" aria-labelledby="skipped">
           <h2 id="skipped">Skipped</h2>
@@ -316,7 +339,7 @@ function AudioButton({ src, label, player }: { src: string; label: string; playe
 
 function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: string; turns: T[]; isStaff?: boolean }) {
   const player = useSharedAudio();
-  const shown = turns.filter((t) => t.answerTranscript || t.questionAudioPath || t.skipped);
+  const shown = turns.filter((t) => t.answerTranscript || t.questionAudioPath || t.skipped || t.noiseTries);
   if (!shown.length) return <section className="card"><p className="muted">No answers were recorded in this interview.</p></section>;
   const url = (t: T, kind: "question" | "answer") => `/api/interviews/${interviewId}/turns/${t.id}/audio?kind=${kind}`;
   return (
@@ -343,6 +366,7 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
                 {t.asks?.map((a) => (
                   <span key={a} className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>{a === "rephrase" ? "Asked what it meant" : "Asked about time"}</span>
                 ))}
+                {t.noiseTries ? <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Only sounds, no words ×{t.noiseTries}</span> : null}
                 {isStaff && t.toneUnsure ? (
                   <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.toneEvidence ?? undefined}>Tone unsure: possibly misheard or involuntary</span>
                 ) : null}
@@ -567,7 +591,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
           ) : i.endReason === "nonsense" ? (
             <Banner kind="warn">The interviewer ended this interview after three answers in a row that it couldn&apos;t follow. The report covers the answers you gave.</Banner>
           ) : i.endReason === "silence" ? (
-            <Banner kind="warn">This interview ended because nothing was heard three times in a row. Check your microphone on the Setup screen before you start again.</Banner>
+            <Banner kind="warn">This interview ended because no words were heard three times in a row. Check your microphone on the Setup screen before you start again.</Banner>
           ) : i.endedForConduct ? (
             <Banner kind="warn">The interviewer ended this interview after a warning about insulting or hateful language. The report covers the answers you gave.</Banner>
           ) : i.status === "ended_early" && report ? (

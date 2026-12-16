@@ -33,7 +33,7 @@ export default function HelpPage() {
             <li>Didn&apos;t catch the question? Say <strong>&ldquo;Could you repeat that?&rdquo;</strong> at the start of your answer, or press <strong>Repeat question</strong>. It plays again and your answer starts fresh.</li>
             <li>If you give a whole answer in a language that isn&apos;t on, the interviewer asks for it in English, and you can turn that language on right there. It&apos;s never held against you.</li>
             <li>Not sure what it&apos;s asking? Say <strong>&ldquo;What do you mean?&rdquo;</strong> to hear it in simpler words. <strong>&ldquo;How long do I have?&rdquo;</strong> gets the time limit, and <strong>&ldquo;Skip this question&rdquo;</strong> moves on (the report lists what you skipped). Say only that, with nothing else.</li>
-            <li>Three answers in a row that make no sense, or three with no sound, end the interview. It still uses one of your daily interviews.</li>
+            <li>Three answers in a row that make no sense, or three with no words (silence, or only sounds like &ldquo;mmm&rdquo;), end the interview. It still uses one of your daily interviews.</li>
             <li>If you say you may hurt yourself, the interview stops and shows where to get help. Nobody is watching interviews live.</li>
             <li>Click <strong>Done answering</strong> when you&apos;ve finished. The interviewer replies within a few seconds.</li>
             <li>An answer can run 3 minutes. You&apos;ll get a warning at 2:30, and the answer is submitted automatically at 3:00. Need more time? Turn on <strong>+2 minutes</strong> in <Link href="/settings#advanced">Settings → Advanced</Link>, and the warning gets a button that adds two minutes, as often as you need.</li>
@@ -50,13 +50,14 @@ export default function HelpPage() {
             <table className="data">
               <thead><tr><th>Measure</th><th>What it is</th><th>Flagged when</th></tr></thead>
               <tbody>
-                <tr><td>Filler words</td><td>&ldquo;um&rdquo;, &ldquo;uh&rdquo;, &ldquo;like&rdquo; (as filler), &ldquo;you know&rdquo;, &ldquo;I mean&rdquo;, &ldquo;sort of&rdquo;, &ldquo;kind of&rdquo;, &ldquo;basically&rdquo;</td><td>More than 5 per minute</td></tr>
+                <tr><td>Filler words</td><td>&ldquo;um&rdquo;, &ldquo;uh&rdquo;, &ldquo;like&rdquo; (as filler), &ldquo;you know&rdquo;, &ldquo;I mean&rdquo;, &ldquo;sort of&rdquo;, &ldquo;kind of&rdquo;, &ldquo;basically&rdquo;, and sounds like &ldquo;hmm&rdquo;, &ldquo;ehh&rdquo; or &ldquo;er&rdquo;. Our transcription often leaves those sounds out, so you may have said more than we count.</td><td>More than 5 per minute</td></tr>
                 <tr><td>Answer length</td><td>From your first word to Done answering</td><td>Under 30 seconds, or over 2 minutes (over two thirds of the time if you added time)</td></tr>
                 <tr><td>Rambling</td><td>Repeating a point, or never reaching a result</td><td>When the analyzer finds it (it quotes where)</td></tr>
                 <tr><td>Time to start</td><td>From the end of the question to your first word</td><td>Over 10 seconds</td></tr>
               </tbody>
             </table>
           </div>
+          <p>If you often repeat sounds or words, the report points it out. If you stutter, or don&apos;t want it mentioned, turn that off in <Link href="/settings#advanced">Settings → Advanced</Link>. It never counts as rambling or nerves.</p>
           <p>The report is in English. Quotes in another language appear exactly as you said them, with a translation. Filler words are counted in English only.</p>
           <p className="muted small">Rate how useful the report was (1–5). Your rating helps improve LLMterview.</p>
         </section>

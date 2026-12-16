@@ -60,6 +60,7 @@ export interface Turn {
   toneUnsure?: boolean; // a conduct tone was set aside: possibly misheard, or looked involuntary (team view only)
   skipped?: boolean; // the candidate asked to skip it
   emptyTries?: number; // times in a row nothing was heard
+  noiseTries?: number; // attempts with only sounds like "mmm", and no words
   simplerText?: string | null; // the question in simpler words, if the candidate asked what it means
   simplerAudioPath?: string | null;
   timeAudioPath?: string | null;
@@ -140,6 +141,8 @@ export interface Report {
   fixes: ReportFix[];
   composure?: ComposureNote[]; // tone notes, written by code from the detected tones
   skipped?: { questionNumber: number; kind: TurnKind; question: string }[];
+  noises?: { questionNumber: number; kind: TurnKind; times: number }[];
+  repeats?: { answerNumber: number; count: number; examples: string[] }[]; // left out when the owner turned this feedback off
 }
 
 export type Agreement = "yes" | "somewhat" | "no";

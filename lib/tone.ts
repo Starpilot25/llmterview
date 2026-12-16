@@ -76,7 +76,7 @@ export function combineTone(model: ModelTone, l: Loudness | null | undefined): T
 }
 
 /** Tones that can lead to a warning or end the interview, so they need clear evidence. */
-const CONDUCT: ModelTone[] = ["abusive", "hateful", "threatening"];
+export const CONDUCT: ModelTone[] = ["abusive", "hateful", "threatening"];
 export const MIN_WORD_CONFIDENCE = 0.7;
 const COMMON = new Set("you your youre the and are for that this they them those these all with was were not but have".split(" "));
 const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");

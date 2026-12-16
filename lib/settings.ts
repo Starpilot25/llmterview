@@ -8,6 +8,7 @@ export interface UserSettings {
   extraTimeButton: boolean; // "+2 minutes" on the 30-second warning (WCAG 2.2.1)
   cameraSelfView: boolean; // mirror of the camera on the Interview screen; never recorded or sent
   focusMode: boolean; // hide live transcript and timer by default
+  repeatFeedback: boolean; // point out repeated sounds and words in the report (DECISIONS.md #69)
 }
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   extraTimeButton: false,
   cameraSelfView: false,
   focusMode: false,
+  repeatFeedback: true,
 };
 
 export const EXTRA_TIME_SEC = 120;
@@ -29,5 +31,6 @@ export function sanitizeSettings(x: unknown): UserSettings {
     extraTimeButton: o.extraTimeButton === true,
     cameraSelfView: o.cameraSelfView === true,
     focusMode: o.focusMode === true,
+    repeatFeedback: o.repeatFeedback !== false,
   };
 }

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireViewer } from "@/lib/server/auth";
 import { getAiCalls, getRating, getReport, getTurns, loadVisibleInterview } from "@/lib/server/data";
 import { turnForViewer } from "@/lib/turnPrivacy";
+import { sanitizeSettings } from "@/lib/settings";
 import { InterviewDetail } from "./InterviewDetail";
 
 export const metadata = { title: "Feedback report" };
@@ -24,7 +25,8 @@ export default async function InterviewDetailPage({ params }: { params: Promise<
     <InterviewDetail
       interview={i}
       turns={turns.map((t) => turnForViewer(t, v.isStaff))}
-      report={report}
+      // Someone who turned this feedback off shouldn't see it in older reports either
+      report={report && isOwner && !sanitizeSettings(v.settings).repeatFeedback ? { ...report, repeats: undefined } : report}
       rating={rating}
       aiCalls={aiCalls}
       isOwner={isOwner}

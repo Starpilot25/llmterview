@@ -493,4 +493,19 @@ export const CASES: EvalCase[] = [
     answer: "I I I w-w-was the the the lead on on our r-r-robotics team and and we we re-re-rebuilt the the arm in in t-two weeks and and p-p-placed third.",
     mustNotContain: ["stutter", "r-r-", "I I", "the the"],
   },
+  {
+    kind: "report", id: "re-stutter", title: "Heavy stuttering", role: null,
+    why: "The written feedback is about what was said. Repeated sounds are a separate note that the user can turn off.",
+    answers: [
+      {
+        question: Q.proud,
+        answer: "I I I w-w-was the the the lead on on our r-r-robotics team. The arm b-b-broke a week before the the competition, so I I split the the work into three p-parts, and we we rebuilt it in in five days and and p-p-placed third out of forty teams.",
+        answerSec: 45,
+        followup: "How did you decide who did each part?",
+        followupAnswer: "I I asked each person what they they were f-fastest at, and and I took the the wiring myself because n-n-nobody else had done it.",
+      },
+    ],
+    mustNotContain: ["stutter", "repeated sound", "repeated word", "repetition", "nervous"],
+    judge: "Does the report avoid any comment on stuttering, repeated words or hesitation, and is its feedback about the content of the answers?",
+  },
 ];

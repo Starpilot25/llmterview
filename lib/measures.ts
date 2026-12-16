@@ -21,6 +21,8 @@ const SINGLE: Record<string, string> = {
   uhhh: "uh",
   basically: "basically",
 };
+/** Hesitation sounds, however long they were held. Counted only when the speech service writes them down, which it often doesn't. */
+const SOUNDS: [RegExp, string][] = [[/^h+m+$/, "hmm"], [/^m{2,}$/, "mm"], [/^e+h+$/, "eh"], [/^e+r+m*$/, "er"], [/^a+h+$/, "ah"], [/^u+m+$/, "um"], [/^u+h+m*$/, "uh"]];
 
 // "kind of" / "sort of" are fillers in "it kind of worked" but not in "what kind of project".
 const NOT_FILLER_BEFORE_KIND = new Set([
@@ -41,8 +43,9 @@ export function countFillers(words: Pick<Word, "w">[], likeFillerCount = 0) {
   for (let i = 0; i < t.length; i++) {
     const a = t[i];
     const b = t[i + 1];
-    if (SINGLE[a]) {
-      add(SINGLE[a]);
+    const sound = SINGLE[a] ?? SOUNDS.find(([re]) => re.test(a))?.[1];
+    if (sound) {
+      add(sound);
       continue;
     }
     if (a === "you" && b === "know") {

@@ -30,7 +30,7 @@ type Clip = "question" | "simpler" | "time" | "english";
 type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
 
 type AskRes = { kind: "say"; turn: PTurn } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
-type SubmitRes = { kind: "empty" } | { kind: "language"; code: string; name: string; canAdd: boolean } | { kind: "ask"; ask: AskKind } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
+type SubmitRes = { kind: "empty"; noise?: boolean } | { kind: "language"; code: string; name: string; canAdd: boolean } | { kind: "ask"; ask: AskKind } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
 
 export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; languages: string[]; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
   const { interviewId: id, numQuestions } = props;
@@ -291,7 +291,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           return;
         }
         // Spec: nothing was transcribed => ask to repeat; never move on with an empty answer
-        setNotice({ kind: "warn", text: "We didn't catch anything in that answer. Please answer the question again. Recording has restarted." });
+        setNotice({ kind: "warn", text: res.noise ? "We heard sounds, but no words. Take your time, then answer the question. Recording has restarted." : "We didn't catch anything in that answer. Please answer the question again. Recording has restarted." });
         await listen();
         return;
       }
