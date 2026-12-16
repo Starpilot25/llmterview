@@ -1,5 +1,5 @@
 import "server-only";
-import { detectInjection, followupProblem, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
+import { detectInjection, dropScolding, followupProblem, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
 import { col, bucket } from "./firebase";
 import { claudeJson, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
@@ -268,7 +268,7 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ma
       validate: (x) => {
         const f = (x as { followup?: unknown }).followup;
         if (typeof f !== "string" || f.trim().length < 5) throw new Error("No follow-up");
-        return f.trim().replace(/\s+/g, " ");
+        return dropScolding(f.replace(/\s+/g, " "));
       },
     });
   const check = (f: string) => followupProblem(f) ?? (repeatsQuestion(f, mainQuestion) ? "repeats the main question" : null);

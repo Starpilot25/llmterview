@@ -52,6 +52,19 @@ export function followupProblem(text: string): string | null {
   return null;
 }
 
+const SCOLD_RES = [
+  /^let(?:'|’)?s (?:stay|keep|focus|stick|get back|return|go back)\b[^.?!]*[.!]\s+/i,
+  /^(?:the|your|that) (?:answer|response|reply) (?:was|is|wasn(?:'|’)t|isn(?:'|’)t|didn(?:'|’)t|did not|seemed)\b[^.?!,]*(?:,\s*so\s+|[.!]\s+)/i,
+  /^I (?:didn(?:'|’)t|did not|couldn(?:'|’)t) (?:catch|follow|hear|understand|get)\b[^.?!,]*(?:,\s*so\s+|[.!]\s+)/i,
+];
+
+/** Drops an opener that scolds or comments on the answer: the fixed tone line already did that. */
+export function dropScolding(followup: string): string {
+  let t = followup.trim();
+  for (const re of SCOLD_RES) t = t.replace(re, "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 /** True when the follow-up mostly repeats the main question (the "looping interviewer" complaint). */
 export function repeatsQuestion(followup: string, mainQuestion: string): boolean {
   const set = (s: string) => new Set(s.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 3));
