@@ -69,7 +69,7 @@ export function RulesView({ initial }: { initial: SavedRules }) {
             </span>
             <div className="setting-text">
               <label htmlFor="r-followups" className="setting-label">{RULE_NAMES.followups}</label>
-              <div id="r-followups-d" className="muted small">A follow-up always refers to something the person said. An answer leads to one when it leaves out something important, such as the result.</div>
+              <div id="r-followups-d" className="muted small">A follow-up always refers to something the person said. &ldquo;Smart&rdquo; means the extra ones are asked only when the answer leads to them, such as when the result is missing.</div>
               <select id="r-followups" className="rule-select" aria-describedby="r-followups-d" value={rules.followups} disabled={busy} onChange={(e) => save({ rules: { followups: e.target.value as InterviewRules["followups"] } })}>
                 {FOLLOWUP_RULES.map((r) => (
                   <option key={r} value={r}>{FOLLOWUP_NAMES[r]}</option>

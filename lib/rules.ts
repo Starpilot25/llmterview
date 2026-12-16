@@ -40,10 +40,10 @@ export const followupRange = (r: FollowupRule) =>
   ({ smart_1_2: { min: 1, max: 2 }, always_1: { min: 1, max: 1 }, smart_0_1: { min: 0, max: 1 }, smart_0_2: { min: 0, max: 2 } })[r];
 
 export const FOLLOWUP_NAMES: Record<FollowupRule, string> = {
-  smart_1_2: "One, or two when the answer leads to it",
-  always_1: "Always exactly one",
-  smart_0_1: "None or one, only when the answer leads to it",
-  smart_0_2: "None, one or two, only when the answer leads to it",
+  smart_1_2: "Smart: one or two",
+  always_1: "Always one",
+  smart_0_1: "Smart: none or one",
+  smart_0_2: "Smart: none to two",
 };
 export const RULE_NAMES: Record<keyof InterviewRules, string> = {
   followups: "Follow-ups per question",
