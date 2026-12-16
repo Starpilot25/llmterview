@@ -38,15 +38,22 @@ function words(s: string) {
   return s.trim().split(/\s+/).filter(Boolean).length;
 }
 
-/** Interviewers also ask by request ("Walk me through…", "Tell me…"), without a question mark. */
-const ASKS_RE = /\b(walk|talk|take) me through\b|\btell me\b|\bdescribe\b|\bexplain\b|\bgive me\b|\bshare\b|\bwhat\b|\bhow\b|\bwhy\b|\bwho\b|\bwhich\b/i;
+/**
+ * Interviewers also ask by request ("Walk me through…", "Tell me…"), without a question mark. The request has to open
+ * a sentence or a clause, so a statement that only contains "what" or "how" doesn't pass (DECISIONS.md #65).
+ */
+const OPENS = String.raw`(?:^|[.!?;:,–—]\s*)(?:(?:and|so|but|then|now|next|please|instead|okay|ok|also|just)[,\s]+)*`;
+const REQUEST_RE = new RegExp(OPENS + String.raw`(?:(?:please|just)\s+)?(?:(?:walk|talk|take) me (?:through|back)|tell me|describe|explain|give me|share|help me understand|i(?:'|’)d (?:like|love) (?:you )?to (?:hear|know|understand|tell|describe|explain|share|walk))\b`, "i");
+const QUESTION_RE = /(?:^|[.!?]\s*)(?:(?:and|so|but|then|now)[,\s]+)?(?:(?:what|how|why|who|which|when|where)(?:\s+\w+){0,3}?\s+(?:did|do|does|was|were|is|are|would|could|had|have|happened|made|changed)|(?:can|could|would|will) you)\b/i;
+
+const asks = (t: string) => t.includes("?") || REQUEST_RE.test(t) || QUESTION_RE.test(t);
 
 /** A follow-up is one spoken question: short, a question, no links, no markup, nothing about being an AI. */
 export function followupProblem(text: string): string | null {
   const t = text.trim();
   if (t.length < 5) return "too short";
   if (words(t) > 45) return "too long";
-  if (!t.includes("?") && !ASKS_RE.test(t)) return "not a question";
+  if (!asks(t)) return "not a question";
   if (/[\n\r]/.test(t)) return "multiple lines";
   if (/[<>{}[\]*#`|]/.test(t)) return "markup";
   if (URL_RE.test(t)) return "link";

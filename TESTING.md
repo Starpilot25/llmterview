@@ -19,6 +19,7 @@ npm test
 | `tests/safety.test.ts` | Repeat requests (including answers that only *mention* repeating), injection patterns, fencing, follow-up and question checks, duplicate-question guard, word error rate |
 | `tests/privacy-cap.test.ts` | Daily limit can't be dodged by changing time zones, team-only fields never reach a regular user's page, camera and microphone allowed by the site's headers |
 | `tests/language-rules.test.ts` | Hate, threat and self-harm rules, three-in-a-row limit, misheard or involuntary words, "What do you mean?" / "How long?" / "Skip", skipped questions in the report |
+| `tests/refund.test.ts` | A failed interview gives the daily slot back only when an AI error really stopped it |
 
 ## 2. Evaluation suite
 

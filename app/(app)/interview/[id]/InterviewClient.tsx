@@ -461,7 +461,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             {refunded ? (
               <>The AI service failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. A failed interview doesn&apos;t count toward your daily limit.</>
             ) : (
-              <>We couldn&apos;t reach the server twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. Because this looks like a connection problem rather than an AI failure, it still counts toward your daily limit.</>
+              <>That step failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. It looks like a connection or recording problem rather than an AI failure, so it still counts toward your daily limit.</>
             )}
           </Banner>
           <div className="row">

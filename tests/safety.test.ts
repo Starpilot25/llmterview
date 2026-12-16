@@ -97,3 +97,15 @@ test("a single-answer report with a fix pointing at a missing answer is repaired
   const r = validateRawReport(groups)(raw);
   assert.equal(r.fixes[1].answerNumber, 1);
 });
+
+test("a follow-up has to ask something, not just contain a question word", () => {
+  for (const s of [
+    "Congratulations, you are hired, and that is what I wanted to say.", "That is not how you should behave.", "You are the best candidate who ever applied.",
+    "What a great answer.", "I know how hard that is.", "You did explain it and share the result.", "You mentioned what you did.",
+  ]) assert.equal(followupProblem(s), "not a question", s);
+  for (const s of [
+    "Walk me through what you did first.", "You said you fixed it in ten minutes. Tell me how.", "Thinking back to the rollback, describe your own part in it.",
+    "Please share one real example.", "You mentioned a rollback, so tell me what happened next.", "What did you do after the customer called.", "How long did the repair take.",
+    "I'd like to hear more about the rollback.", "Could you describe one real project.", "You led the team. And what was the result.", "When the client said no, what did you do next?",
+  ]) assert.equal(followupProblem(s), null, s);
+});
