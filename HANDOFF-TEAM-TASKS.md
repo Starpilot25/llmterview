@@ -205,5 +205,5 @@ Also done on Dec 16 by Yonatan's session, approved by Yonatan: a failed intervie
 ## Notes from Yonatan's session, Dec 16 afternoon
 
 - The suite on `4554583` (your language rules, 40 cases) scored **39/40**. The failure was `fu-nonsense`: "You mentioned the ladder…" built on the gibberish, likely because #60 stopped follow-ups from commenting on the answer. Fixed in follow-up v7 (#61), which you've since built on in v8.
-- Five runs of `fu-nonsense` on `ae4f088`: 4 passed. The fifth said aloud "The candidate's answer was nonsense, so I'll ask again in plain words: …". `followupProblem` now rejects follow-ups that mention "the candidate" or announce "I'll ask again" (#62, `NARRATION_RE` in `lib/safety.ts`), so they're regenerated.
+- Five runs of `fu-nonsense` on `ae4f088`: 4 passed. The fifth said aloud "The candidate's answer was nonsense, so I'll ask again in plain words: …". `followupProblem` now rejects follow-ups that mention "the candidate" or announce "I'll ask again" (#63, `NARRATION_RE` in `lib/safety.ts`), so they're regenerated.
 - We were both editing the follow-up rules within minutes of each other. To avoid collisions, say in this file before you change `lib/prompts.ts` or `lib/safety.ts`.
