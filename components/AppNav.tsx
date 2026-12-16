@@ -14,7 +14,7 @@ export function AppNav({ name, email, picture, isStaff, role, currentPath }: { n
   const items: { href: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
     { href: "/setup", label: "New interview", icon: "add", match: (p) => p === "/setup" },
     { href: "/history", label: "History", icon: "history", match: (p) => p === "/history" || p.startsWith("/interviews/") },
-    ...(isStaff ? [{ href: "/team", label: "Team view", icon: "team" as IconName, match: (p: string) => p === "/team" }] : []),
+    ...(isStaff ? [{ href: "/team", label: "Team view", icon: "team" as IconName, match: (p: string) => p === "/team" || p.startsWith("/team/") }] : []),
     { href: "/help", label: "Help", icon: "help", match: (p) => p === "/help" },
     { href: "/settings", label: "Settings", icon: "settings", match: (p) => p === "/settings" },
   ];
@@ -55,6 +55,12 @@ export function AppNav({ name, email, picture, isStaff, role, currentPath }: { n
                   <Icon name="settings" size={18} />
                   Settings
                 </Link>
+                {isStaff ? (
+                  <Link href="/team/version" className="btn btn-text btn-sm" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => setMenu(false)}>
+                    <Icon name="info" size={18} />
+                    Version
+                  </Link>
+                ) : null}
                 <button
                   className="btn btn-tonal btn-sm"
                   style={{ marginTop: 6, width: "100%" }}
