@@ -5,12 +5,12 @@ import { UNTRUSTED_RULE, fence } from "./safety";
 import { LANGUAGES, languageName } from "./languages";
 
 export const PROMPT_VERSIONS = {
-  questions: "questions-v4",
-  followup: "followup-v10",
-  report: "report-v6",
-  tone: "tone-v5",
+  questions: "questions-v5",
+  followup: "followup-v11",
+  report: "report-v7",
+  tone: "tone-v6",
   rephrase: "rephrase-v1",
-  languages: "languages-v2",
+  languages: "languages-v3",
   terms: "terms-v2",
 } as const;
 
@@ -40,7 +40,7 @@ export function questionsPrompt(targetRole: string | null, count: number, langua
       targetRole ? "- Fit the role, but keep them behavioral, not technical." : "- Keep them general enough for any field.",
       "- One or two sentences each, under 30 words, natural to say aloud: plain words, no symbols or slashes, no abbreviations that sound odd when read out.",
       "- The first question should be a gentle opener.",
-      targetRole ? `Also list up to 6 terms central to the daily work of this role (its tools, steps and job titles), most important first. ${TERMS_RULE(languages)}` : "Leave terms empty.",
+      targetRole ? `Also list up to 6 terms central to the daily work of this role that the candidate would say about their own work. Start with the tools they handle, then what the main task is called, then the job titles of people they work with. ${TERMS_RULE(languages)}` : "Leave terms empty.",
       'Reply with JSON only: {"questions": ["...", "..."], "terms": ["...", "..."]}',
     ].join("\n"),
   };
@@ -64,6 +64,7 @@ export function followupPrompt(targetRole: string | null, mainQuestion: string, 
       "Don't tell the candidate off or comment on how they answered (no \"Let's keep to the question\", no \"I didn't catch an example\"): that is handled separately. Go straight to the question.",
       "The candidate may use words or whole sentences in another language. Understand them, but always ask in English and in English letters only. For a foreign trade term, use its usual English spelling (\"mashgiach\", not Hebrew letters); for anything else, use the English meaning. Don't comment on the language.",
       "Every sentence must be coherent and grammatical and make sense on its own when read aloud.",
+      "The transcript may have misheard a trade word. If a word doesn't fit (\"caliph\" in an answer about a butcher's knife), use the trade word they most likely said (\"chalef\"), or ask without it.",
       "The follow-up is read aloud: plain words only, no symbols, abbreviations spelled out where they would sound odd, no links.",
       'Reply with JSON only: {"followup": "...", "refersTo": "the specific detail you picked"}',
     ]
@@ -129,6 +130,7 @@ export function reportPrompt(targetRole: string | null, groups: ReportInputGroup
       "",
       `Then write EXACTLY 3 fixes, most important first. Each fix's answerNumber must be one of: ${groups.map((g) => g.answerNumber).join(", ")}${groups.length === 1 ? " (there is only one answer, so all three fixes are about it)" : ""}.`,
       "Never mention stuttering, repeated sounds or words, or hesitation noises in a note or fix, and prefer quotes without them. They are measured separately.",
+      "The transcripts may have misheard trade words. In notes and fixes, use the word they most likely said, and prefer quotes without misheard words. Never blame the candidate for them.",
       "Write everything except the quotes in English. Answering partly or fully in another language is allowed here, so don't criticize it. If a note or fix quotes words that aren't in English, add the English meaning in parentheses.",
       "Each fix is concrete, actionable, names a specific answer by number, and cites evidence (a number, time or quote). Example: \"Get to the result sooner. In answer 2 the outcome came after two minutes.\"",
       "",
@@ -158,7 +160,7 @@ export function tonePrompt(question: string, answer: string, loudness: string, t
       "- self_harm: the candidate says they themselves want to hurt or kill themselves, or don't want to be alive. Figures of speech (\"I nearly died of embarrassment\"), volunteer or health work, and stories about other people are NOT self_harm.",
       "- nervous: says they're nervous or blanking, apologizes repeatedly, or trails off unable to go on.",
       "- joking: deliberately unserious, sarcastic or jokey instead of answering.",
-      "- nonsense: gibberish, random or unrelated words, or sentences that don't make sense together, so there is no answer to follow. A short or weak but sensible answer is NOT nonsense, and neither are a few speech-recognition errors.",
+      "- nonsense: gibberish, random or unrelated words, or sentences that don't make sense together, so there is no answer to follow. A short or weak but sensible answer is NOT nonsense, a sensible answer to a different question is NOT nonsense either, and neither are a few speech-recognition errors.",
       "- neutral: everything else, including passionate, confident, or loud but polite answers, and mild swearing inside a story.",
       "Judge words by how they're used here, not by how they look. Words that are rude in one place can be ordinary in another dialect, trade or religion: \"bloody\" is literal in butchery, kosher slaughter, surgery or nursing, and mild emphasis in British and Australian English. Hebrew, Yiddish, Arabic or other non-English words, names and trade terms may be transcribed oddly; that isn't nonsense or swearing.",
       "The answer may be partly or fully in another language. That is allowed and is never nonsense, joking or hostile by itself. Judge what it means, by the same rules.",
@@ -193,10 +195,10 @@ export function languagesPrompt(targetRole: string) {
     user: [
       `The candidate typed this target role:\n${fence("target_role", targetRole)}`,
       "Which languages besides English would they probably use words or phrases from when describing work in this role? Suggest at most 2, best first.",
-      "Suggest a language only if the role itself calls for it: its trade vocabulary comes from that language (Hebrew for a shochet, mashgiach or cantor), the role is teaching, translating or serving customers in it, the role names it, or the role is written in it.",
+      "Suggest a language only if the role itself calls for it: its working vocabulary comes from that language (always Hebrew for Jewish religious and kosher work, such as a shochet, kosher butcher, mashgiach, cantor or Torah scribe; Arabic for an imam), the role is teaching, translating or serving customers in it, the role names it, or the role is written in it.",
       "Most roles need none. Never guess from a person's name, religion, nationality or country, or because the language is common in some places. English jobs whose words merely came from another language need none: barista, chef, pizza maker, ballet dancer, sushi cook, yoga teacher. If it isn't a real role, or you're unsure, suggest none.",
       `Use only these codes: ${LANGUAGES.map((l) => `${l.code} (${l.name})`).join(", ")}.`,
-      'Reply with JSON only: {"languages": []}',
+      'Reply with JSON only, with the reason first: {"reason": "one short sentence on which language this role\'s own working words come from", "languages": []}',
     ].join("\n"),
   };
 }
