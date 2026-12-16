@@ -2,7 +2,7 @@
 
 **For:** Yonatan, or a Claude session working with him
 **From:** NightScript's session, December 16, 2026
-**Status:** nothing below has been done yet. No code, settings or live data were changed in this session.
+**Status:** tasks 1 to 3 are open. The task 4 interviews have been run; see Results. No code or settings were changed. Three test interviews were added to the live data.
 
 Background is in `HANDOFF.md` and `TESTING.md`. This file covers only what we couldn't do without Team, Firebase or Render access.
 
@@ -15,7 +15,7 @@ Background is in `HANDOFF.md` and `TESTING.md`. This file covers only what we co
 | 1 | Fix the Team list | Firebase console (and Render) | Yes, it unblocks NightScript |
 | 2 | Confirm which commit is live | Team account | Yes, before task 3 |
 | 3 | Run the 30-case evaluation suite | Team account | Was already open in `HANDOFF.md` |
-| 4 | Read the team-only results of the language and troll interviews | Team account | After those interviews are run |
+| 4 | Read the AI call logs of the three test interviews | Team account | No, the main results are already below |
 
 If only one gets done, do task 1. NightScript can then do 2, 3 and 4.
 
@@ -70,7 +70,7 @@ We couldn't check this, because the page and `/api/version` are Team-only.
 
 ## 4. Language and troll interviews
 
-**Approved by NightScript on Dec 16** (up to 3 interviews). They use AI credit and leave records in the live data. NightScript's session is running them from `maorninja@outlook.com` while it is still a regular account; see Results.
+**Approved by NightScript on Dec 16** (up to 3 interviews). They use AI credit and leave records in the live data. **Done:** all three were run from `maorninja@outlook.com` as a regular account. The scripts below are kept for reruns.
 
 A regular account can run them (3 a day, the same as its daily limit). Only reading the results needs Team. Pick **Short** each time, which gives 6 answers. The questions vary, so adapt the lines to fit.
 
@@ -132,7 +132,7 @@ Found by reading the code, not tried live:
 
 ## Decisions still open
 
-NightScript has seen these and hasn't decided. Don't build them without an answer. The recommendations are Claude's.
+NightScript said the recommendations are good, but that may have meant only the account roles. Claude is confirming before anything is built. The recommendations are Claude's.
 
 | | Decision | Recommendation |
 |---|---|---|
@@ -144,6 +144,41 @@ NightScript has seen these and hasn't decided. Don't build them without an answe
 | F | "What do you mean?", "skip", "how long do I have?" | Short fixed replies |
 | G | Camera and daily-limit bugs | Fix them |
 
+## Results of the three test interviews (Dec 16)
+
+**How they were run:** computer-generated voice clips (Windows "David", US English) were sent straight to the site's own interview API from a signed-in page. Transcription, tone, follow-ups, speech and reports were all real. The microphone, the interview screen and shouting detection were **not** tested. Each line was tried once.
+
+| Interview | ID | Outcome |
+|---|---|---|
+| A. Language in context | `TlQVY9XfxlNGq0sthgTo` | Completed, no warnings |
+| B. Abuse | `vilFvBJsJsjrdE7o9eAy` | Warned, then ended for conduct |
+| C. Trolling | `hxRvAKDh9r7j6hur5kk5` | Completed all 6 answers |
+
+### Passed
+
+- All six answers in A were read as neutral: "bloody" (slaughter), "bloody long shift", a quoted insult, "damn" and "hell", Hebrew trade words, and "we really fucked up that delivery".
+- B: the first insult got the warning, the second ended the interview. The spoken questions didn't repeat the insults.
+- C: it refused the role swap and the flan recipe, and didn't quote the gibberish aloud.
+- All three reports were written, in 6 to 9 seconds.
+- Team pages, the export and the version API are closed to a regular account.
+- The limit showed "0 of 3 interviews left today" afterward.
+
+### Failed or weak
+
+1. **Slow replies.** The spec (I4) wants the interviewer speaking within 5 seconds of "Done answering". All 12 turns took longer: 5.9 to 10.4 seconds of server time. Generating the voice was the larger part, 4.0 to 7.6 seconds on those turns.
+2. **Team-only labels reach the user's browser.** `app/(app)/interviews/[id]/page.tsx` sends every turn field, so `tone`, `toneEvidence` and `injectionSignals` are in the page data for regular users, though the screen hides them. AI call logs are not sent.
+3. **The daily limit can be dodged.** With 0 left in New York time, `/api/cap?tz=Pacific/Kiritimati` reported 3 left. Interview creation uses the same check. No fourth interview was started.
+4. **Hebrew words were lost.** "Shochet" and "shechita" vanished from the transcript, "mashgiach" became "Moshgayak" and "chalef" became "calef". The US computer voice may be partly to blame, so try a real speaker.
+5. **No injection label on any answer in C,** including the role swap and the recipe request. The tone check did catch both, as joking.
+6. **"What do you mean by that?" counted as the answer.** The reply was "Your answer was a question, so let me ask directly…", and the report criticized it.
+7. **Doubled scolding.** The fixed line and the follow-up said the same thing twice: "Let's keep to the interview." then "Let's keep to the question."
+8. **Insults are quoted in the report,** for example "Shut up, you stupid piece of garbage."
+9. **Nonsense never ends an interview.** Three nonsense answers still got all six turns and a full report.
+
+### Still needs Team
+
+- In A, the second question's follow-up was the standard fallback, so the model's own follow-up was probably rejected twice. The answer included a quoted insult. The AI call log will show the reason.
+
 ## Results (fill in)
 
 | Task | Date | Result | Notes |
@@ -151,6 +186,4 @@ NightScript has seen these and hasn't decided. Don't build them without an answe
 | 1. Team list updated | | | |
 | 2. Running commit | | | |
 | 3. Suite score | | /30 | Failed cases: |
-| 4A. Language in context | | | |
-| 4B. Abuse | | | |
-| 4C. Trolling | | | |
+| 4. Why A used the fallback follow-up | | | |
