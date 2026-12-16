@@ -7,6 +7,7 @@ import { Icon } from "@/components/Icon";
 import { api, Banner, ConfirmDialog, LocalDate, Snackbar } from "@/components/ui";
 import { TextField } from "@/components/TextField";
 import { formatDuration } from "@/lib/measures";
+import { RULE_KEYS, RULE_NAMES, rulesLabel, ruleValue } from "@/lib/rules";
 import { statusLabel, type Agreement, type AiCallLog, type Interview, type Rating, type Report, type Turn, type TurnMeasures } from "@/lib/types";
 
 type T = Omit<Turn, "answerWords">;
@@ -41,6 +42,11 @@ function TurnMeasuresView({ m, label }: { m: TurnMeasures; label: string }) {
         <MeasureCircle name="Time to start" value={m.timeToStartSec !== null ? `${Math.round(m.timeToStartSec)}s` : "—"} flagged={m.startFlagged} status={m.startFlagged ? "Flagged: over 10 s" : "OK"} />
       </div>
       {breakdown ? <p className="tiny muted">Fillers: {breakdown}</p> : null}
+      {m.hesitations ? (
+        <p className="tiny muted">
+          Also heard, not counted: {Object.entries(m.hesitations).map(([k, n]) => `"${k}" ×${n}`).join(", ")}
+        </p>
+      ) : null}
       {m.otherLanguage ? <p className="tiny muted">Part of this answer wasn&apos;t in English. Filler words are counted in English only.</p> : null}
       {m.rambling ? (
         <div className="stack-sm">
@@ -130,8 +136,8 @@ function ReportBody({ report }: { report: Report }) {
                 {a.quoteEnglish ? <span className="muted small" style={{ display: "block", marginTop: 4 }}>In English: &ldquo;{a.quoteEnglish}&rdquo;</span> : null}
               </blockquote>
             </div>
-            {a.turns.map((m) => (
-              <TurnMeasuresView key={m.turnId} m={m} label={m.kind === "question" ? "Your answer" : "Your answer to the follow-up"} />
+            {a.turns.map((m, k) => (
+              <TurnMeasuresView key={m.turnId} m={m} label={m.kind === "question" ? "Your answer" : k > 1 ? "Your answer to the second follow-up" : "Your answer to the follow-up"} />
             ))}
           </div>
         </details>
@@ -350,7 +356,7 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
           <div className="tr-q">
             {t.questionAudioPath ? <AudioButton src={url(t, "question")} label={`question ${t.mainIndex + 1}${t.kind === "followup" ? " follow-up" : ""}`} player={player} /> : <span className="ab-spacer" />}
             <div className="stack-sm" style={{ gap: 4 }}>
-              <span className="tr-label">{t.kind === "question" ? `Question ${t.mainIndex + 1}` : `Follow-up to question ${t.mainIndex + 1}`}</span>
+              <span className="tr-label">{t.kind === "question" ? `Question ${t.mainIndex + 1}` : `${t.followupNumber === 2 ? "Second follow-up" : "Follow-up"} to question ${t.mainIndex + 1}`}</span>
               {t.toneNote ? <p className="tone-note small">{t.toneNote}</p> : null}
               <p className="tr-qtext">{t.text}</p>
               {t.simplerText && t.simplerText !== t.text ? <p className="muted small">In simpler words: {t.simplerText}</p> : null}
@@ -531,6 +537,11 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
           <div className="row">
             <span className={`chip ${i.status === "completed" ? "ok" : i.status === "failed" ? "err" : i.status === "ended_early" ? "flag" : "info"}`}>{statusLabel(i)}</span>
             {i.deletedByUser ? <span className="chip err">Deleted by user</span> : null}
+            {props.isStaff ? (
+              <span className="chip" title={i.rules ? RULE_KEYS.map((k) => `${RULE_NAMES[k]}: ${ruleValue(k, i.rules!)}`).join("\n") : undefined}>
+                Rules: {rulesLabel(i.rules)}
+              </span>
+            ) : null}
             {props.isStaff ? <span className="chip">AI cost ${(i.aiCostUsd ?? 0).toFixed(2)}</span> : null}
           </div>
         </div>
@@ -594,6 +605,8 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
             <Banner kind="warn">This interview ended because no words were heard three times in a row. Check your microphone on the Setup screen before you start again.</Banner>
           ) : i.endedForConduct ? (
             <Banner kind="warn">The interviewer ended this interview after a warning about insulting or hateful language. The report covers the answers you gave.</Banner>
+          ) : i.connectionLost ? (
+            <Banner kind="warn">The connection was lost, so this interview ended early. The answers you already gave are saved, and the report covers them.</Banner>
           ) : i.status === "ended_early" && report ? (
             <Banner kind="info">This interview ended early, so the report covers only the answers you gave.</Banner>
           ) : null}

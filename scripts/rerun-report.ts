@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import * as basePrompts from "../lib/prompts";
 import { assembleReport, buildReportInput, validateRawReport } from "../lib/report";
+import { rulesOf } from "../lib/rules";
 import type { Interview, Report, Turn } from "../lib/types";
 
 async function main() {
@@ -30,14 +31,15 @@ async function main() {
   const results = [];
   for (const item of data.interviews.filter((x) => x.report).slice(0, limit)) {
     const { interview, turns, report: old } = item;
-    const groups = buildReportInput(interview.plannedQuestions, turns);
+    const { countHesitations } = rulesOf(interview);
+    const groups = buildReportInput(interview.plannedQuestions, turns, countHesitations);
     const p = prompts.reportPrompt(interview.targetRole, groups);
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const res = await client.messages.create({ model, max_tokens: 16000, system: p.system, messages: [{ role: "user", content: p.user }], thinking: { type: "adaptive" }, output_config: { effort: "medium" } } as any);
       const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
       const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-      const fresh = assembleReport(interview.id, turns, groups, validateRawReport(groups)(json), { promptVersion: version, model });
+      const fresh = assembleReport(interview.id, turns, groups, validateRawReport(groups)(json), { promptVersion: version, model, countHesitations });
       results.push({ interviewId: interview.id, old, new: fresh });
       console.log(`\n=== ${interview.id} (${interview.targetRole ?? "no role"}) ===`);
       console.log(`OLD [${old!.promptVersion}]: ${old!.fixes.map((f) => f.text).join(" | ")}`);

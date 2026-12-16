@@ -20,10 +20,10 @@ Built from `AI_Interview_Simulator_v1_Spec.md` for the class project.
 |---|---|
 | Sign-in | Google only, server-side OAuth. The first visit shows the recording notice, which must be accepted. |
 | Setup | Optional target role, Short (3) or Standard (5), a live microphone level check ("We can hear you"), microphone picker, interviews left today with the reset time, browser support check. |
-| Interview | Spoken and on-screen questions, 1 follow-up per question that refers to what you said, live transcript (hideable), "who's talking" indicator, no scores. Only Done answering ends a turn (warning at 2:30, auto-submit at 3:00). End interview at any time. |
+| Interview | Spoken and on-screen questions, 1 or 2 follow-ups per question that refer to what you said (the second only when the answer leads to it), live transcript (hideable), "who's talking" indicator, no scores. Only Done answering ends a turn (warning at 2:30, auto-submit at 3:00). End interview at any time. |
 | Report | Top 3 fixes, a per-answer note with a quote checked against the transcript, four measures with flags for main and follow-up answers, rating 1–5 with an optional comment. |
 | History | All your interviews, newest first; open for report, transcript and audio; delete with confirmation. **Extras:** progress chart, and side-by-side replay of each question and your answer. |
-| Team view | (Team/Instructor only) Summary tiles, every interview including failed and user-deleted ones, transcript, audio, report, rating and full **AI call logs** (step, prompt version, model, input, output, time, cost, error), export as JSON (no audio) or CSV. |
+| Team view | (Team/Instructor only) Summary tiles, every interview including failed and user-deleted ones, transcript, audio, report, rating and full **AI call logs** (step, prompt version, model, input, output, time, cost, error), export as JSON (no audio) or CSV. **Interview rules** sets how everyone's new interviews run and marks what departs from the spec. |
 | Help | How it works, measure definitions, privacy, troubleshooting. |
 | Settings | **General:** default length and role, preferred microphone. **Advanced:** "+2 minutes" when time runs out, camera self-view (never recorded), focus mode. **Account:** your details, the recording notice, sign out. |
 | Look | Material Design 3 structure with solid cards and Liquid Glass controls, bars and menus, floating-label text fields, native system fonts, automatic dark mode, responsive down to phones. Checked against WCAG 2.2 AA. |

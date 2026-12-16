@@ -1,5 +1,6 @@
 "use client";
 import { sttLanguageParams } from "../languages";
+import { closeWav, wavReader } from "./pcm";
 // Browser audio: microphone, level meter, recording, live transcript and question playback.
 // Kept as module singletons so the unlocked AudioContext and microphone survive the client-side
 // navigation from Setup to the Interview screen (needed for autoplay on Safari).
@@ -168,6 +169,89 @@ export function watchLevel(s: MediaStream, onLevel: (v: number) => void): () => 
       src.disconnect();
     } catch {}
   };
+}
+
+const STALL_MS = 10000;
+
+/**
+ * Plays a WAV while it's still arriving (spec I4, DECISIONS.md #75). `done` gives the whole clip for replays,
+ * null if stopped, and rejects if the sound breaks off.
+ */
+export function playStream(body: ReadableStream<Uint8Array>, onLevel?: (v: number) => void): { done: Promise<ArrayBuffer | null>; stop: () => void } {
+  const c = audioContext();
+  const reader = body.getReader();
+  const an = c.createAnalyser();
+  an.fftSize = 512;
+  an.connect(c.destination);
+  const data = new Float32Array(an.fftSize);
+  const playing = new Set<AudioBufferSourceNode>();
+  let stopped = false;
+  let raf = 0;
+  const tick = () => {
+    raf = requestAnimationFrame(tick);
+    an.getFloatTimeDomainData(data);
+    let s = 0;
+    for (let i = 0; i < data.length; i++) s += data[i] * data[i];
+    onLevel?.(Math.min(1, Math.sqrt(s / data.length) * 6));
+  };
+  const halt = () => {
+    stopped = true;
+    cancelAnimationFrame(raf);
+    reader.cancel().catch(() => {});
+    for (const s of playing) {
+      try {
+        s.stop();
+      } catch {}
+    }
+    an.disconnect();
+    onLevel?.(0);
+  };
+  const next = () => {
+    let t = 0;
+    return Promise.race([reader.read(), new Promise<never>((_, no) => (t = window.setTimeout(() => no(new Error("The audio stalled")), STALL_MS)))]).finally(() => clearTimeout(t));
+  };
+  const done = (async () => {
+    if (c.state !== "running") await c.resume().catch(() => {});
+    if (onLevel) tick();
+    const samples = wavReader(c.sampleRate);
+    const parts: Uint8Array[] = [];
+    let at = 0; // when the next piece starts, in whole device samples
+    let ended: Promise<void> = Promise.resolve();
+    try {
+      for (;;) {
+        const r = await next();
+        if (stopped) return null;
+        if (r.done) break;
+        parts.push(r.value);
+        const pcm = samples(r.value);
+        if (!pcm.length) continue;
+        const buf = c.createBuffer(1, pcm.length, c.sampleRate);
+        buf.getChannelData(0).set(pcm);
+        const src = c.createBufferSource();
+        src.buffer = buf;
+        src.connect(an);
+        at = Math.max(at, Math.ceil((c.currentTime + 0.1) * c.sampleRate)); // a short cushion against network jitter
+        src.start(at / c.sampleRate);
+        at += pcm.length;
+        playing.add(src);
+        ended = new Promise((resolve) => {
+          src.onended = () => {
+            playing.delete(src);
+            resolve();
+          };
+        });
+      }
+    } catch (e) {
+      if (stopped) return null;
+      halt();
+      throw e;
+    }
+    await ended;
+    if (stopped) return null;
+    halt();
+    return closeWav(parts);
+  })();
+  return { done, stop: halt };
 }
 
 /** Plays MP3/any decodable bytes through the unlocked AudioContext. */

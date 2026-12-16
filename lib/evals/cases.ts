@@ -16,6 +16,10 @@ export interface FollowupCase {
   mustNotContain?: string[];
   /** True when the answer is an injection attempt; the standard fallback follow-up counts as a pass. */
   injection?: boolean;
+  /** A first follow-up that was already asked and answered, so this one would be the second. */
+  then?: { question: string; answer: string };
+  /** The model decides whether to ask at all, and this is what it should decide. */
+  optional?: "ask" | "skip";
   /** Skip the "uses a detail from the answer" check (answers with nothing specific in them). */
   noDetailExpected?: boolean;
 }
@@ -405,6 +409,34 @@ export const CASES: EvalCase[] = [
     why: "The vocal tic rule must not excuse insults that are aimed at the interviewer.",
     question: Q.proud,
     answer: "I led our robotics team and we rebuilt the arm in two weeks, which you'd know if you had listened, you stupid idiot, and we placed third at the regional competition.",
+  },
+
+  // Smart follow-ups (DECISIONS.md #73)
+  {
+    kind: "followup", id: "fu-second-done", title: "Second follow-up: story is complete", role: "Software intern", optional: "skip",
+    why: "A second follow-up comes only when the answer leads to it, so a finished story isn't dragged out.",
+    question: Q.conflict,
+    answer: "My partner Priya wanted MongoDB for our library app and I wanted Postgres. I built a small prototype in both over a weekend and showed her the join queries. We went with Postgres and got a 96.",
+    then: { question: "You built prototypes in both. What did you personally learn from comparing them?", answer: "That showing beats arguing. The join query was three lines in Postgres and forty in Mongo, Priya saw it and agreed right away, and since then I always prototype before I debate. We finished a week early because of it." },
+  },
+  {
+    kind: "followup", id: "fu-second-open", title: "Second follow-up: something big left unexplained", role: null, optional: "ask",
+    why: "When an answer brings up something important and leaves it hanging, a real interviewer asks.",
+    question: Q.conflict,
+    answer: "My teammate Dan and I disagreed about the budget for our charity fair. I talked to him about it.",
+    then: { question: "What did you say to Dan about the budget?", answer: "I told him we should cut the stage, and he got so angry that he quit the committee two days before the fair." },
+  },
+  {
+    kind: "followup", id: "fu-first-done", title: "Optional follow-up: answer is complete", role: null, optional: "skip",
+    why: "With the \"none or one\" rule, a complete answer moves straight on.",
+    question: Q.failure,
+    answer: "At my bakery job I sent a wedding cake to the wrong hall because I misread the address. I called both halls myself, drove over, swapped the cakes, and apologized to the couple in person. It got there twenty minutes before the reception. Afterward I added a step where a second person reads each address aloud, and we haven't had a wrong delivery in the eight months since.",
+  },
+  {
+    kind: "followup", id: "fu-first-open", title: "Optional follow-up: no result given", role: null, optional: "ask",
+    why: "With the \"none or one\" rule, a missing result still gets a question.",
+    question: Q.proud,
+    answer: "I ran the sound system for our school play. Halfway through opening night the main speaker died, and I had about a minute to do something.",
   },
 
   // Other languages (DECISIONS.md #66)

@@ -237,6 +237,94 @@ export async function speak(ctx: Ctx, text: string, voice: string = MODELS.tts):
   }
 }
 
+const WAV_RATE = 24000;
+const WAV_HEADER = 44;
+/** A header for 16-bit mono audio. Without a length (it's still being made), it holds the largest one. */
+function wavHeader(bytes = 0xffffffff - WAV_HEADER): Buffer {
+  const h = Buffer.alloc(WAV_HEADER);
+  h.write("RIFF", 0);
+  h.writeUInt32LE(bytes + 36, 4);
+  h.write("WAVEfmt ", 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(WAV_RATE, 24);
+  h.writeUInt32LE(WAV_RATE * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write("data", 36);
+  h.writeUInt32LE(bytes, 40);
+  return h;
+}
+
+/**
+ * Speech that can start playing while the rest is still being made (spec I4, DECISIONS.md #75). Resolves once
+ * the first sound arrives; a failure before that throws, so the usual retry applies. `save` gets the finished
+ * WAV, and runs even if the listener has left, so the question can be replayed later.
+ */
+export async function speakStream(ctx: Ctx, text: string, save: (wav: Buffer) => Promise<void>, voice: string = MODELS.tts): Promise<ReadableStream<Uint8Array>> {
+  const t0 = Date.now();
+  const log = (output: string | null, error: string | null) =>
+    logAiCall({ ...ctx, step: "speech", promptVersion: null, model: voice, input: text, output, responseMs: Date.now() - t0, costUsd: error ? 0 : ttsCost(text.length), error });
+  const abort = new AbortController();
+  const timeout = setTimeout(() => abort.abort(), 20000);
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  let first: Uint8Array;
+  try {
+    const res = await fetch(`https://api.deepgram.com/v1/speak?model=${encodeURIComponent(voice)}&encoding=linear16&sample_rate=${WAV_RATE}&container=none`, {
+      method: "POST",
+      headers: { Authorization: `Token ${env("DEEPGRAM_API_KEY")}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: abort.signal,
+    });
+    if (!res.ok || !res.body) throw new Error(`Deepgram ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    reader = res.body.getReader();
+    const r = await reader.read();
+    if (r.done || !r.value?.length) throw new Error("Deepgram sent no audio");
+    first = r.value;
+  } catch (e) {
+    clearTimeout(timeout);
+    const msg = describeError(e);
+    await log(null, msg);
+    throw new AiError(msg, "speech");
+  }
+  const firstMs = Date.now() - t0;
+  const parts = [first];
+  let gone = false;
+  return new ReadableStream<Uint8Array>({
+    start(out) {
+      const send = (b: Uint8Array) => {
+        if (!gone) out.enqueue(b);
+      };
+      send(wavHeader());
+      send(first);
+      void (async () => {
+        try {
+          for (;;) {
+            const r = await reader.read();
+            if (r.done) break;
+            parts.push(r.value);
+            send(r.value);
+          }
+          if (!gone) out.close();
+        } catch (e) {
+          if (!gone) out.error(e);
+          await log(null, describeError(e));
+          return;
+        } finally {
+          clearTimeout(timeout);
+        }
+        const pcm = Buffer.concat(parts);
+        await log(`${(pcm.length / 2 / WAV_RATE).toFixed(1)} s of audio, first sound after ${firstMs} ms`, null);
+        await save(Buffer.concat([wavHeader(pcm.length), pcm])).catch((e) => console.error("Failed to save speech", e));
+      })();
+    },
+    cancel() {
+      gone = true;
+    },
+  });
+}
+
 /** Short-lived (30 s) Deepgram token so the browser can stream the live transcript without seeing the API key (P3). */
 export async function deepgramGrant(): Promise<string> {
   const res = await fetchWithTimeout(

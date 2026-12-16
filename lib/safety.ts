@@ -77,6 +77,7 @@ const SCOLD_RES = [
 
 /** Answers with nothing in them worth referring back to. The fixed tone line has already commented on them. */
 const NOTHING_TO_BUILD_ON = ["abusive", "hateful", "nonsense"];
+export const nothingToBuildOn = (tone: string | null) => !!tone && NOTHING_TO_BUILD_ON.includes(tone);
 
 /**
  * Drops an opener that scolds or describes the answer, but only after an insulting, hateful or nonsense one
@@ -84,7 +85,7 @@ const NOTHING_TO_BUILD_ON = ["abusive", "hateful", "nonsense"];
  */
 export function dropScolding(followup: string, tone: string | null): string {
   const full = followup.trim();
-  if (!tone || !NOTHING_TO_BUILD_ON.includes(tone)) return full;
+  if (!nothingToBuildOn(tone)) return full;
   let t = full;
   for (const re of SCOLD_RES) t = t.replace(re, "");
   t = t.charAt(0).toUpperCase() + t.slice(1);

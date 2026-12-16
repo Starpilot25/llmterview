@@ -21,8 +21,10 @@ const SINGLE: Record<string, string> = {
   uhhh: "uh",
   basically: "basically",
 };
-/** Hesitation sounds, however long they were held. Counted only when the speech service writes them down, which it often doesn't. */
-const SOUNDS: [RegExp, string][] = [[/^h+m+$/, "hmm"], [/^m{2,}$/, "mm"], [/^e+h+$/, "eh"], [/^e+r+m*$/, "er"], [/^a+h+$/, "ah"], [/^u+m+$/, "um"], [/^u+h+m*$/, "uh"]];
+/** Other hesitation sounds, which aren't on the spec's list. Heard only when the speech service writes them down, which it often doesn't. */
+const SOUNDS: [RegExp, string][] = [[/^h+m+$/, "hmm"], [/^m{2,}$/, "mm"], [/^e+h+$/, "eh"], [/^e+r+m*$/, "er"], [/^a+h+$/, "ah"]];
+/** "um" and "uh", however long they were held. These are on the spec's list. */
+const HELD: [RegExp, string][] = [[/^u+m+$/, "um"], [/^u+h+m*$/, "uh"]];
 
 // "kind of" / "sort of" are fillers in "it kind of worked" but not in "what kind of project".
 const NOT_FILLER_BEFORE_KIND = new Set([
@@ -35,17 +37,24 @@ const NOT_FILLER_BEFORE_KIND = new Set([
  * Counts the spec's filler words in a transcript. "like" (as filler) needs judgement, so it is
  * passed in separately (counted by the analyzer) and added on top.
  */
-export function countFillers(words: Pick<Word, "w">[], likeFillerCount = 0) {
+export function countFillers(words: Pick<Word, "w">[], likeFillerCount = 0, countHesitations = false) {
   const t = words.map((x) => norm(x.w)).filter(Boolean);
   const breakdown: Record<string, number> = {};
+  const hesitations: Record<string, number> = {}; // listed apart, unless the team's rules count them too
   const add = (k: string) => (breakdown[k] = (breakdown[k] ?? 0) + 1);
 
   for (let i = 0; i < t.length; i++) {
     const a = t[i];
     const b = t[i + 1];
-    const sound = SINGLE[a] ?? SOUNDS.find(([re]) => re.test(a))?.[1];
+    const sound = SINGLE[a] ?? HELD.find(([re]) => re.test(a))?.[1];
     if (sound) {
       add(sound);
+      continue;
+    }
+    const other = SOUNDS.find(([re]) => re.test(a))?.[1];
+    if (other) {
+      if (countHesitations) add(other);
+      else hesitations[other] = (hesitations[other] ?? 0) + 1;
       continue;
     }
     if (a === "you" && b === "know") {
@@ -74,7 +83,7 @@ export function countFillers(words: Pick<Word, "w">[], likeFillerCount = 0) {
   }
   if (likeFillerCount > 0) breakdown["like"] = likeFillerCount;
   const total = Object.values(breakdown).reduce((s, n) => s + n, 0);
-  return { total, breakdown };
+  return { total, breakdown, hesitations };
 }
 
 export function perMinute(count: number, seconds: number | null | undefined): number | null {

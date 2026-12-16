@@ -11,7 +11,7 @@ How LLMterview handles it: Done answering is the normal end. At 2:30 the user is
 How LLMterview handles it: the three fixes are at the top, because the mock-up states it twice and that is the better reading experience.
 
 **Delivery feedback is both the point and out of scope.** Problem statement vs "Not required in v1." The problem says current tools "say nothing about your delivery," but "Feedback on vocal tone and delivery" is excluded. Filler words, pauses and timing are delivery.
-How LLMterview handles it: it measures only the four defined measures and gives no tone feedback.
+How LLMterview handles it: the report gives the four defined measures, plus notes on composure (an angry, nervous or off-track answer) and on repeated words. The team can let the interviewer comment on tone during the interview, but that is off by default because F1 says no feedback is given then.
 
 **Recordings go "only" to AI services, yet the team reads them.** P4 vs A4, T1. P4 says transcripts "are not shared or used for anything else," but A4 and T1 let the team and instructor read and hear them, and T2 exports them.
 How LLMterview handles it: the notice and the privacy text name the team, the instructor and the two AI providers (Deepgram and Anthropic), and P4 is read as "no other third parties."
@@ -28,13 +28,13 @@ How LLMterview handles it: exempt accounts see "No daily limit."
 ## Implausible or unmeasurable requirements
 
 **5 seconds to first word.** I4. "Starts speaking within 5 seconds of Done answering." That has to include the final transcript, a model call that reads the answer, and speech synthesis. The retry-once rule and the unspecified AI timeout can push it past 5 seconds.
-How LLMterview handles it: the main questions are written once at the start, so moving to the next main question needs no model call. Follow-ups use the fast Claude Haiku model with a 12-second timeout, then Deepgram speech. The interviewer usually starts within 5 seconds, but the spec's own retry rule can exceed it.
+How LLMterview handles it: the main questions are written once at the start, so moving to the next main question needs no model call. Follow-ups use the fast Claude Haiku model with a 12-second timeout, then Deepgram speech, which starts playing while the rest is still being made. The spec's own retry rule can still exceed 5 seconds.
 
 **Report in 60 seconds for any length.** F1. A Standard interview can have 5 questions with up to 2 follow-ups each, so up to 15 answers to analyze, and acceptance check 5 tests only Short.
-How LLMterview handles it: one Claude Sonnet call analyzes all answers (each question gets exactly 1 follow-up, so Short has 6 answers and Standard 10). The screen shows a progress bar and a seconds counter while it works.
+How LLMterview handles it: one Claude Sonnet call analyzes all answers (by default each question gets 1 or 2 follow-ups, so Short has 6 to 9 answers and Standard 10 to 15). The screen shows a progress bar and a seconds counter while it works.
 
 **"Like (as filler)" cannot be counted deterministically.** Measures table. "like," "I mean," "kind of" and "sort of" are fillers only in some uses. A counter cannot tell, and the spec does not say whether a counter or the model decides.
-How LLMterview handles it: "um", "uh" and "basically" are counted by code. "You know", "I mean", "kind of" and "sort of" are counted by code with simple context rules ("what kind of" is not counted). "Like" is judged by the model. The report lists the counted words so the user can check them.
+How LLMterview handles it: "um", "uh" and "basically" are counted by code. "You know", "I mean", "kind of" and "sort of" are counted by code with simple context rules ("what kind of" is not counted). "Like" is judged by the model. The report lists the counted words so the user can check them. Sounds that aren't on the spec's list ("hmm", "er") are listed separately and not counted, unless the team turns that on.
 
 **Counting "um" when speech-to-text removes it.** Acceptance check 6 ("the filler count... is 4, 5 or 6") vs the measures table. Many speech-to-text models, such as OpenAI Whisper, drop "um" and "uh" by default, so the check fails unless the provider keeps them.
 How LLMterview handles it: Deepgram with filler words turned on.
@@ -49,7 +49,7 @@ How LLMterview handles it: it follows the spec with one yes/no flag, and when it
 How LLMterview handles it: recording starts the moment the question audio finishes, and time to start is the first word's position in that recording. Speech during the question isn't recorded.
 
 **Flag thresholds ignore follow-ups and the answer limit.** Measures table vs I3, I6. A follow-up that is answered in 20 seconds is flagged "under 30 seconds," although short answers are normal for follow-ups. The 2-minute flag is also below the 3-minute limit that I6 allows.
-How LLMterview handles it: it applies the spec's thresholds to every answer, as written, but shows the main answer and the follow-up answer separately so a short follow-up is easy to read in context.
+How LLMterview handles it: it applies the spec's thresholds to every answer, as written, but shows the main answer and each follow-up answer separately so a short follow-up is easy to read in context.
 
 **"No API key in the browser" with Firebase.** P3, acceptance check 14. Firebase web configuration (including an apiKey) is public by design and appears in page source, so a search for "keys" will find it. P3 also does not separate secret keys from public identifiers.
 How LLMterview handles it: it doesn't use the Firebase browser SDK at all. Google sign-in is a server-side OAuth flow, and Firebase is used only from the server, so no key of any kind is in the page source. Deepgram's live transcript uses a 30-second token issued by the server.
@@ -58,7 +58,7 @@ How LLMterview handles it: it doesn't use the Firebase browser SDK at all. Googl
 How LLMterview handles it: it follows the spec and says so in the notice. SETUP.md recommends the owner set a retention period and a way to ask for real deletion before opening it to the public.
 
 **Cap that failed interviews skip, and cost.** A3 vs Failure cases, Team view sample. Failed interviews do not count toward the cap, but the sample row costs $0.12. A cap exists to limit spend, so retries of failing interviews are unlimited.
-How LLMterview handles it: failed interviews are excluded as written, and every AI call, including those for failed attempts, is logged with its cost and counted in the Team view average.
+How LLMterview handles it: failed interviews are excluded as written, but only when a logged AI error stopped them, so a user can't mark their own interview failed to get the slot back. Every AI call, including those for failed attempts, is logged with its cost and counted in the Team view average.
 
 **Qualities that no acceptance check can test.** I1, S2, I3, acceptance check 4. "Balanced and businesslike," "The questions fit that role" and "refers to something specific" are model-judged. Check 4 can pass or fail on the same input.
 How LLMterview handles it: it puts these requirements in the prompt and treats check 4 as a manual check.
@@ -66,10 +66,10 @@ How LLMterview handles it: it puts these requirements in the prompt and treats c
 ## Undefined behavior
 
 **"Question 2 of 3" once follow-ups exist.** Interview mock-up, S3, I3, I7. Short has 3 questions, but each answer gets 1 or 2 follow-ups. It is unclear whether follow-ups count in the header, and who picks 1 or 2.
-How LLMterview handles it: the header counts main questions only and shows a "Follow-up" label. Every question gets exactly 1 follow-up.
+How LLMterview handles it: the header counts main questions only and shows a "Follow-up" label. Every question gets 1 follow-up, and a second only when the answer leads to it (something important left unexplained, or no result). The team can change this on the Interview rules page.
 
 **"Per answer" in the report.** F2, F3, F4, Report mock-up. Follow-up answers are answers too, but the mock-up lists "Answer 1, 2, 3" for three questions, and the measures would apply to all answers.
-How LLMterview handles it: each main question and its follow-up form one numbered answer with one note and quote. The four measures are shown for the main answer and the follow-up answer separately.
+How LLMterview handles it: each main question and its follow-ups form one numbered answer with one note and quote. The four measures are shown for each answer separately.
 
 **Calendar day has no time zone.** A3, acceptance check 9, History "Dec 9". Midnight depends on the server, the browser or the user. Dates also have no year.
 How LLMterview handles it: the day is the user's own calendar day in the browser's time zone, and Setup shows the local reset time. Dates show a year only when it isn't the current year.
@@ -78,7 +78,7 @@ How LLMterview handles it: the day is the user's own calendar day in the browser
 How LLMterview handles it: the browser sends a heartbeat every 30 seconds and a signal when the tab closes. After 2 minutes with no activity, the interview is marked ended early, and its report is produced when it is opened.
 
 **What counts toward the cap.** A3, Setup mock-up. Completed and failed are covered, but ended early and abandoned interviews are not. The cap is also checked at start, while failure is known later.
-How LLMterview handles it: completed, ended-early and deleted interviews count. Failed ones never count, even when they fail after starting.
+How LLMterview handles it: completed, ended-early and deleted interviews count, and a lost connection is ended early. Failed ones, which means an AI error stopped them, don't count, even after starting.
 
 **Timer baselines.** Interview mock-up ("1:12 so far"), I6, Measures table. Answer length starts at the first word, while the 2:30 warning and 3:00 limit do not say when they start.
 How LLMterview handles it: the on-screen timer, the 2:30 warning and the 3:00 limit run from the end of the question, when recording starts. Answer length in the report runs from the first word, as defined.
@@ -90,7 +90,7 @@ How LLMterview handles it: average cost is over every started interview, includi
 How LLMterview handles it: two lists (an environment setting plus a database document that can be edited without code), with the same permissions, as the spec says.
 
 **Empty or very short interviews.** I7, acceptance check 7, F4. If the user ends before any answer there is nothing to report, and with one answer "exactly 3 fixes," each pointing to a different answer, is hard to satisfy. "Nothing was transcribed" can also loop forever.
-How LLMterview handles it: with no answers there is no report, and the screen says so. With one answer, all 3 fixes can cite it. If nothing was transcribed, the user is asked to answer again, and End interview is always available.
+How LLMterview handles it: with no answers there is no report, and the screen says so. With one answer, all 3 fixes can cite it. If nothing was transcribed, the user is asked to answer again, and End interview is always available. The team can choose to end an interview after three in a row.
 
 ## Likely AI-writing artifacts
 

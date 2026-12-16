@@ -6,7 +6,7 @@ import { LANGUAGES, languageName } from "./languages";
 
 export const PROMPT_VERSIONS = {
   questions: "questions-v5",
-  followup: "followup-v13",
+  followup: "followup-v14",
   report: "report-v8",
   tone: "tone-v7",
   rephrase: "rephrase-v1",
@@ -46,14 +46,27 @@ export function questionsPrompt(targetRole: string | null, count: number, langua
   };
 }
 
-export function followupPrompt(targetRole: string | null, mainQuestion: string, answer: string) {
+export interface Exchange {
+  question: string;
+  answer: string;
+}
+
+/** `talk` is the main question and its answer, then any follow-up already asked. With `optional`, whether to ask at all is the model's call. */
+export function followupPrompt(targetRole: string | null, talk: Exchange[], optional = false) {
+  const second = talk.length > 1;
   return {
     system: PERSONA,
     user: [
       targetRole ? `The candidate is applying for:\n${fence("target_role", targetRole)}` : "",
-      `You asked: "${mainQuestion}"`,
-      `The candidate answered (speech transcript):\n${fence("candidate_answer", answer)}`,
+      ...talk.flatMap((x, k) => [`${k ? "You followed up" : "You asked"}: "${x.question}"`, `The candidate answered (speech transcript):\n${fence("candidate_answer", x.answer)}`]),
       "",
+      !optional
+        ? ""
+        : second
+          ? "First decide whether a SECOND follow-up is worth asking. Ask one only if the latest answer leads to it: it brought up something new and important and left it unexplained (a conflict, a decision, a surprising result), or the story still has no clear personal action or result. Don't ask one if the story already has the situation, what they did and how it ended, if the candidate has nothing more to say about it, or if you would be asking for the same thing again. When in doubt, don't."
+          : "First decide whether a follow-up is worth asking. Ask one if the answer leads to it: it mentions something important without explaining it, what they personally did or how it ended is missing, or it didn't answer the question. Don't ask one if the answer is already complete: a clear situation, what they did and why, and the result.",
+      optional ? 'If not, reply with {"ask": false}. If so, follow these instructions:' : "",
+      second ? "Don't repeat anything you already asked." : "",
       "Ask ONE follow-up question that refers to something specific the candidate said — a name, number, decision, tool, or event from their answer — and digs deeper (their own role, the reasoning, the measurable result, or what they would do differently).",
       "Rules: quote or name the specific detail; one sentence, under 35 words; no praise, no feedback, no preamble like \"Great answer\".",
       "If the answer is very short or off-topic, ask them to give a concrete example instead, still referring to what they said.",
@@ -67,7 +80,7 @@ export function followupPrompt(targetRole: string | null, mainQuestion: string, 
       "Every sentence must be coherent and grammatical and make sense on its own when read aloud.",
       "The transcript may have misheard a trade word. If a word doesn't fit (\"caliph\" in an answer about a butcher's knife), use the trade word they most likely said (\"chalef\"), or ask without it.",
       "The follow-up is read aloud: plain words only, no symbols, abbreviations spelled out where they would sound odd, no links.",
-      'Reply with JSON only: {"followup": "...", "refersTo": "the specific detail you picked"}',
+      optional ? 'Reply with JSON only: {"ask": false} or {"ask": true, "followup": "...", "refersTo": "the specific detail you picked"}' : 'Reply with JSON only: {"followup": "...", "refersTo": "the specific detail you picked"}',
     ]
       .filter(Boolean)
       .join("\n"),

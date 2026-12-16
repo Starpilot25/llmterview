@@ -12,7 +12,7 @@ export function answeredTurns(turns: Turn[]) {
   return turns.filter((t) => (t.answerTranscript ?? "").trim().length > 0);
 }
 
-export function buildReportInput(plannedQuestions: string[], turns: Turn[]): ReportInputGroup[] {
+export function buildReportInput(plannedQuestions: string[], turns: Turn[], countHesitations = false): ReportInputGroup[] {
   const answered = answeredTurns(turns);
   const byMain = new Map<number, Turn[]>();
   for (const t of answered) {
@@ -35,7 +35,7 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[]): Rep
           transcript: t.answerTranscript ?? "",
           answerLengthSec: t.answerLengthSec ?? null,
           timeToStartSec: t.timeToStartSec ?? null,
-          fillerCountWithoutLike: countFillers(t.answerWords ?? []).total,
+          fillerCountWithoutLike: countFillers(t.answerWords ?? [], 0, countHesitations).total,
           ...(t.toneUnsure ? { misheard: true } : {}),
         })),
       };
@@ -104,7 +104,7 @@ export function assembleReport(
   turns: Turn[],
   groups: ReportInputGroup[],
   raw: RawReport,
-  meta: { promptVersion: string; model: string; repeatFeedback?: boolean },
+  meta: { promptVersion: string; model: string; repeatFeedback?: boolean; countHesitations?: boolean },
 ): Report {
   const byId = new Map(turns.map((t) => [t.id, t]));
   const answers: ReportAnswer[] = groups.map((g) => {
@@ -113,7 +113,7 @@ export function assembleReport(
       const t = byId.get(gt.turnId)!;
       const rt = a.turns?.find((x) => x.turnId === gt.turnId);
       const like = Math.max(0, Math.min(200, Math.round(Number(rt?.likeFillerCount ?? 0)) || 0));
-      const { total, breakdown } = countFillers(t.answerWords ?? [], like);
+      const { total, breakdown, hesitations } = countFillers(t.answerWords ?? [], like, meta.countHesitations);
       const pm = perMinute(total, t.answerLengthSec);
       let ramblingQuote = rt?.rambling ? (rt.ramblingQuote ?? null) : null;
       if (ramblingQuote) ramblingQuote = spokenQuote(ramblingQuote, gt.transcript);
@@ -124,6 +124,7 @@ export function assembleReport(
         fillerPerMin: pm,
         fillerFlagged: fillerFlagged(pm),
         fillerBreakdown: breakdown,
+        ...(Object.keys(hesitations).length ? { hesitations } : {}),
         ...(otherLanguageShare(t.answerWords ?? []) > 0.3 ? { otherLanguage: true } : {}),
         answerLengthSec: t.answerLengthSec ?? null,
         lengthFlagged: lengthFlagged(t.answerLengthSec, t.limitSec),

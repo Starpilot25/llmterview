@@ -1,3 +1,4 @@
+import type { InterviewRules } from "./rules";
 import type { ComposureNote, EndReason, Loudness, Tone } from "./tone";
 // Shared data shapes. Every record in the spec's "History and saved data" table maps to one of these.
 
@@ -8,7 +9,6 @@ export type TurnKind = "question" | "followup";
 export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone" | "rephrase" | "languages" | "terms";
 
 export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
-export const FOLLOWUPS_PER_QUESTION = 1; // see DECISIONS.md #6
 export const DAILY_CAP = 3;
 export const ANSWER_WARN_SEC = 150; // 2:30
 export const ANSWER_MAX_SEC = 180; // 3:00
@@ -38,6 +38,7 @@ export interface Turn {
   order: number;
   kind: TurnKind;
   mainIndex: number; // 0-based index of the main question this belongs to
+  followupNumber?: number; // 1 or 2, on follow-ups
   text: string; // question or follow-up as spoken
   createdAt: string;
   questionAudioPath?: string | null;
@@ -77,6 +78,7 @@ export interface Interview {
   targetRole: string | null;
   languages?: string[]; // besides English (DECISIONS.md #66)
   terms?: string[]; // words the speech service should expect, updated after each answer
+  rules?: InterviewRules; // the rules it started with; missing on interviews from before they existed
   length: Length;
   numQuestions: number;
   plannedQuestions: string[];
@@ -87,7 +89,8 @@ export interface Interview {
   failureReason: string | null;
   endedForConduct?: boolean; // ended by the interviewer after a warning about abusive language
   endReason?: EndReason; // set when the interviewer ended it
-  countsTowardCap?: boolean; // failed, but no AI error was logged (for example a dropped connection), so the slot isn't refunded
+  countsTowardCap?: boolean; // old records only: "failed" with no AI error. These now end early instead (DECISIONS.md #74)
+  connectionLost?: string; // ended early because this step failed twice with no AI error
   deletedByUser: boolean;
   deletedAt: string | null;
   timezone: string;
@@ -106,6 +109,7 @@ export interface TurnMeasures {
   fillerPerMin: number | null;
   fillerFlagged: boolean;
   fillerBreakdown: Record<string, number>;
+  hesitations?: Record<string, number>; // "hmm", "eh"… heard but not counted above
   otherLanguage?: boolean; // a good part of the answer wasn't in English, where fillers aren't counted
   answerLengthSec: number | null;
   lengthFlagged: boolean;

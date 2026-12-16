@@ -1,10 +1,10 @@
 import "server-only";
-import { detectInjection, dropScolding, followupProblem, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
+import { detectInjection, dropScolding, followupProblem, nothingToBuildOn, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
 import { col, bucket } from "./firebase";
 import { claudeJson, listenAgain, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
 import { getReport, getTurns, touch } from "./data";
-import { followupPrompt, languagesPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, termsPrompt, tonePrompt } from "../prompts";
+import { type Exchange, followupPrompt, languagesPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, termsPrompt, tonePrompt } from "../prompts";
 import { cleanLanguages, cleanTerms, languageName, MAX_EXTRA_LANGUAGES, maxTerms, mergeTerms } from "../languages";
 import { CONDUCT, decideToneResponse, describeLoudness, MAX_IN_A_ROW, MODEL_TONES, resolveTone, type EndReason, type Loudness, type ModelTone, type Tone } from "../tone";
 import { MODELS, sttCost } from "../pricing";
@@ -14,7 +14,8 @@ import { sanitizeSettings } from "../settings";
 import { askKind, type AskKind } from "../repeat";
 import { assembleReport, buildReportInput, reportSummary, validateRawReport } from "../report";
 import type { Interview, Report, Turn, Word } from "../types";
-import { ANSWER_MAX_SEC, FOLLOWUPS_PER_QUESTION } from "../types";
+import { ANSWER_MAX_SEC } from "../types";
+import { allAnswered, followupRange, rulesOf } from "../rules";
 import { EXTRA_TIME_SEC } from "../settings";
 
 const turnId = (order: number) => `t${String(order).padStart(2, "0")}`;
@@ -22,11 +23,11 @@ const turnId = (order: number) => `t${String(order).padStart(2, "0")}`;
 export function publicTurn(t: Turn, plannedQuestions: string[]) {
   // A follow-up carries its main question so the screen can show what it follows up on.
   const parentText = t.kind === "followup" ? (plannedQuestions[t.mainIndex] ?? null) : null;
-  return { id: t.id, order: t.order, kind: t.kind, mainIndex: t.mainIndex, text: t.text, parentText, toneNote: t.toneNote ?? null, simplerText: t.simplerText ?? null };
+  return { id: t.id, order: t.order, kind: t.kind, mainIndex: t.mainIndex, text: t.text, parentText, followupNumber: t.followupNumber ?? null, toneNote: t.toneNote ?? null, simplerText: t.simplerText ?? null };
 }
 
-async function createTurn(i: Interview, order: number, kind: Turn["kind"], mainIndex: number, text: string, toneNote: string | null = null): Promise<Turn> {
-  const t: Turn = { id: turnId(order), order, kind, mainIndex, text, createdAt: new Date().toISOString(), ...(toneNote ? { toneNote } : {}) };
+async function createTurn(i: Interview, order: number, kind: Turn["kind"], mainIndex: number, text: string, toneNote: string | null = null, followupNumber?: number): Promise<Turn> {
+  const t: Turn = { id: turnId(order), order, kind, mainIndex, text, createdAt: new Date().toISOString(), ...(followupNumber ? { followupNumber } : {}), ...(toneNote ? { toneNote } : {}) };
   await col.turns(i.id).doc(t.id).set(t);
   await touch(i.id, { turnCount: order + 1 });
   return t;
@@ -98,14 +99,15 @@ export async function submitAnswer(
   if (!turn) throw new HttpError(404, "Question not found.");
   const last = turns[turns.length - 1];
   const ctx = { interviewId: i.id, uid: i.ownerUid };
+  const rules = rulesOf(i);
 
-  // Nothing heard: ask again, but not forever (DECISIONS.md #57).
+  // Nothing heard: ask again. The rules may end it after three times in a row (DECISIONS.md #57, #73).
   // Only sounds ("mmm", "ehh") count the same way, and are noted.
   const nothingHeard = async (noise = false): Promise<SubmitResult> => {
     if (input.endAfter) return { kind: "empty" };
     const emptyTries = (turn.emptyTries ?? 0) + 1;
     await col.turns(i.id).doc(turn.id).update({ emptyTries, ...(noise ? { noiseTries: (turn.noiseTries ?? 0) + 1 } : {}) });
-    if (emptyTries >= MAX_IN_A_ROW) return { kind: "done", status: await finish(i, "silence") };
+    if (rules.endOnEmpty && emptyTries >= MAX_IN_A_ROW) return { kind: "done", status: await finish(i, "silence") };
     await touch(i.id);
     return { kind: "empty", ...(noise ? { noise } : {}) }; // spec: never move on with an empty answer
   };
@@ -119,11 +121,13 @@ export async function submitAnswer(
     if (!input.audio || input.audio.byteLength < 200) return nothingHeard();
     const mime = input.mime || "audio/webm";
     const path = `audio/${i.id}/${turn.id}-answer.${extFor(mime)}`;
-    await bucket().file(path).save(Buffer.from(input.audio), { contentType: mime, resumable: false, metadata: { cacheControl: "private, max-age=0" } });
+    const saved = bucket().file(path).save(Buffer.from(input.audio), { contentType: mime, resumable: false, metadata: { cacheControl: "private, max-age=0" } });
+    saved.catch(() => {}); // awaited below
     if (input.liveSec > 0) {
       await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (live streaming)`, input: `${Math.round(input.liveSec)} s of live audio for the on-screen transcript (${turn.id})`, output: null, responseMs: 0, costUsd: sttCost(input.liveSec, true, { multilingual: !!i.languages?.length, terms: !!i.terms?.length }), error: null });
     }
-    const { transcript, words, durationSec, unexpected } = await transcribe(ctx, input.audio, mime, `gs://${path}`, { languages: i.languages, terms: i.terms });
+    // Saved while it's being transcribed, so the interviewer can reply sooner (spec I4)
+    const [{ transcript, words, durationSec, unexpected }] = await Promise.all([transcribe(ctx, input.audio, mime, `gs://${path}`, { languages: i.languages, terms: i.terms }), saved]);
     if (!transcript.trim() || !words.length) return nothingHeard();
     if (isNoiseOnly(words)) return nothingHeard(true);
     // A whole answer in a language that isn't turned on: ask for English, with no warning and no tone check.
@@ -175,7 +179,7 @@ export async function submitAnswer(
   };
   const earlierTones = turns.filter((t) => t.order < turn.order).map((t) => t.tone);
   const respond = async (tone: Tone | null) => {
-    const d = decideToneResponse(tone, earlierTones);
+    const d = decideToneResponse(tone, earlierTones, rules);
     if (d.kind === "end") return { end: true as const, why: d.why };
     return { end: false as const, note: d.kind === "line" ? d.line : null };
   };
@@ -192,21 +196,23 @@ export async function submitAnswer(
 
   // What's next?
   const main = turns.find((t) => t.mainIndex === turn.mainIndex && t.kind === "question")!;
-  const moreToCome = turn.kind === "question" || turn.mainIndex + 1 < i.numQuestions;
-  const termsP = moreToCome ? updateTerms(ctx, i, main.text, turn.answerTranscript ?? "", i.plannedQuestions[turn.mainIndex + 1] ?? null) : Promise.resolve();
+  const range = followupRange(rules.followups);
   const followupsSoFar = turns.filter((t) => t.mainIndex === turn.mainIndex && t.kind === "followup").length;
-  if (followupsSoFar < FOLLOWUPS_PER_QUESTION) {
-    const answerSoFar = turns
-      .filter((t) => t.mainIndex === turn.mainIndex)
-      .map((t) => t.answerTranscript ?? "")
-      .join("\n");
-    const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, main.text, answerSoFar).catch((e: Error) => e), toneP, termsP]);
+  const moreToCome = followupsSoFar < range.max || turn.mainIndex + 1 < i.numQuestions;
+  const termsP = moreToCome ? updateTerms(ctx, i, main.text, turn.answerTranscript ?? "", i.plannedQuestions[turn.mainIndex + 1] ?? null) : Promise.resolve();
+  if (followupsSoFar < range.max) {
+    const talk = turns.filter((t) => t.mainIndex === turn.mainIndex).map((t) => ({ question: t.text, answer: t.answerTranscript ?? "" }));
+    const optional = followupsSoFar >= range.min;
+    const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, talk, optional).catch((e: Error) => e), toneP, termsP]);
     if (tone === "noise") return onlyNoise();
     const r = await respond(tone);
     if (r.end) return { kind: "done", status: await finish(i, r.why) }; // even if the follow-up failed
     if (followup instanceof Error) throw followup;
-    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, dropScolding(followup, tone), r.note);
-    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
+    // An insult or nonsense never leads to a second follow-up.
+    if (followup && !(followupsSoFar && nothingToBuildOn(tone))) {
+      const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, dropScolding(followup, tone), r.note, followupsSoFar + 1);
+      return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
+    }
   }
   const nextMain = turn.mainIndex + 1;
   const [tone] = await Promise.all([toneP, termsP]);
@@ -323,11 +329,12 @@ type AiCtx = { interviewId: string | null; uid: string | null };
  * Writes the follow-up the interviewer will say. Shared by live interviews and the evaluation suite.
  * Everything the interviewer says is checked first. If a reply fails twice (for example the answer
  * steered the model off course), a neutral follow-up is used instead and the reason is logged.
+ * With `optional`, null means the answer doesn't lead to one. A failure counts as that too, so it never stops the interview.
  */
-export async function generateFollowup(ctx: AiCtx, targetRole: string | null, mainQuestion: string, answerSoFar: string): Promise<string> {
-  const p = followupPrompt(targetRole, mainQuestion, answerSoFar);
+export async function generateFollowup(ctx: AiCtx, targetRole: string | null, talk: Exchange[], optional = false): Promise<string | null> {
+  const p = followupPrompt(targetRole, talk, optional);
   const ask = () =>
-    claudeJson(ctx, {
+    claudeJson<string | null>(ctx, {
       step: "follow-up",
       promptVersion: PROMPT_VERSIONS.followup,
       model: MODELS.fast,
@@ -336,16 +343,21 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ma
       timeoutMs: 12000,
       reasoning: { effort: "low", thinking: "off" },
       validate: (x) => {
+        if (optional && (x as { ask?: unknown }).ask !== true) return null;
         const f = (x as { followup?: unknown }).followup;
         if (typeof f !== "string" || f.trim().length < 5) throw new Error("No follow-up");
         return f.trim().replace(/\s+/g, " ");
       },
     });
-  const check = (f: string) => followupProblem(f) ?? (repeatsQuestion(f, mainQuestion) ? "repeats the main question" : null);
-  let followup = await ask();
+  const check = (f: string) => followupProblem(f) ?? (talk.some((x) => repeatsQuestion(f, x.question)) ? "repeats an earlier question" : null);
+  if (optional) {
+    const f = await ask().catch(() => null);
+    return f && !check(f) ? f : null;
+  }
+  let followup = (await ask())!;
   const problem = check(followup);
   if (problem) {
-    followup = await ask();
+    followup = (await ask())!;
     const second = check(followup);
     if (second) {
       await logAiCall({ ...ctx, step: "follow-up", promptVersion: PROMPT_VERSIONS.followup, model: "safety check", input: `Follow-up rejected twice (${problem}; ${second}). Used the standard follow-up instead.`, output: FALLBACK_FOLLOWUP, responseMs: 0, costUsd: 0, error: null });
@@ -356,8 +368,8 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ma
 }
 
 /** Runs the report model and turns its reply into a Report. Shared by live interviews and the evaluation suite. */
-export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], repeatFeedback = true): Promise<Report | null> {
-  const groups = buildReportInput(plannedQuestions, turns);
+export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], opts: { repeatFeedback?: boolean; countHesitations?: boolean } = {}): Promise<Report | null> {
+  const groups = buildReportInput(plannedQuestions, turns, opts.countHesitations);
   if (!groups.length) return null;
   const p = reportPrompt(targetRole, groups);
   const raw = await claudeJson(ctx, {
@@ -370,7 +382,7 @@ export async function generateReport(ctx: AiCtx, interviewId: string, targetRole
     reasoning: { effort: "medium", thinking: "adaptive" },
     validate: validateRawReport(groups),
   });
-  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report, repeatFeedback });
+  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report, ...opts });
 }
 
 /** Reads one answer's tone and saves it on the turn. Returns null (and logs) on any failure: tone is never worth failing an interview over. */
@@ -414,31 +426,31 @@ export async function classifyToneText(ctx: AiCtx, question: string, answer: str
   }
 }
 
-/** Ends an interview. Completed only if every planned question and follow-up was answered. */
-export async function finish(i: Interview, why: "questions_done" | "user" | "abandoned" | EndReason): Promise<Interview["status"]> {
+/** Ends an interview. Completed only if every question, and every follow-up asked, was answered. */
+export async function finish(i: Interview, why: "questions_done" | "user" | "abandoned" | EndReason, extra: Partial<Interview> = {}): Promise<Interview["status"]> {
   const fresh = (await col.interviews().doc(i.id).get()).data() as Interview;
   if (fresh.status !== "in_progress") return fresh.status;
   let status: Interview["status"] = "ended_early";
   const byInterviewer = why !== "questions_done" && why !== "user" && why !== "abandoned";
-  const answered = byInterviewer ? 0 : (await getTurns(i.id)).filter((t) => t.answerTranscript).length;
+  const turns = byInterviewer ? [] : await getTurns(i.id);
   if (why === "questions_done") {
-    if (answered) status = "completed"; // every question skipped isn't a completed interview
+    if (turns.some((t) => t.answerTranscript)) status = "completed"; // every question skipped isn't a completed interview
   } else if (!byInterviewer) {
-    if (answered >= i.numQuestions * (1 + FOLLOWUPS_PER_QUESTION)) status = "completed";
+    if (allAnswered(turns, i.numQuestions, rulesOf(i))) status = "completed";
   }
   const now = new Date().toISOString();
-  await col.interviews().doc(i.id).update({ status, endedAt: now, lastActivityAt: now, ...(byInterviewer ? { endReason: why } : {}), ...(why === "conduct" || why === "threat" ? { endedForConduct: true } : {}) });
+  await col.interviews().doc(i.id).update({ status, endedAt: now, lastActivityAt: now, ...(status === "ended_early" ? extra : {}), ...(byInterviewer ? { endReason: why } : {}), ...(why === "conduct" || why === "threat" ? { endedForConduct: true } : {}) });
   return status;
 }
 
-export async function failInterview(i: Interview, reason: string, opts: { refund: boolean } = { refund: true }) {
+export async function failInterview(i: Interview, reason: string) {
   const fresh = (await col.interviews().doc(i.id).get()).data() as Interview;
   if (fresh.status !== "in_progress") return fresh.status;
   const now = new Date().toISOString();
   await col
     .interviews()
     .doc(i.id)
-    .update({ status: "failed", failureReason: reason.slice(0, 200), endedAt: now, lastActivityAt: now, ...(opts.refund ? {} : { countsTowardCap: true }) });
+    .update({ status: "failed", failureReason: reason.slice(0, 200), endedAt: now, lastActivityAt: now });
   return "failed" as const;
 }
 
@@ -461,7 +473,7 @@ export async function ensureReport(i: Interview): Promise<ReportResult> {
   const owner = (await col.accounts().doc(i.ownerUid).get()).data();
   const { repeatFeedback } = sanitizeSettings(owner?.settings);
   try {
-    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, repeatFeedback))!;
+    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, { repeatFeedback, countHesitations: rulesOf(i).countHesitations }))!;
     await col.reports().doc(i.id).set(report);
     await col.interviews().doc(i.id).update({ reportStatus: "ready", reportError: null, summary: reportSummary(report) });
     return { kind: "ready", report };

@@ -1,7 +1,7 @@
 import { apiViewer, HttpError, jsonError } from "@/lib/server/auth";
 import { bucket, col } from "@/lib/server/firebase";
 import { loadVisibleInterview, touch } from "@/lib/server/data";
-import { speak, AiError } from "@/lib/server/ai";
+import { speakStream, AiError } from "@/lib/server/ai";
 import type { Turn } from "@/lib/types";
 import { spokenIntro } from "@/lib/turnLabels";
 import { TIME_LINE } from "@/lib/repeat";
@@ -31,8 +31,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     } else if (kind === "simpler" && !t.simplerText) {
       throw new HttpError(404, "Not found.");
     } else if (t[`${kind}AudioPath`]) {
-      [bytes] = await bucket().file(t[`${kind}AudioPath`]!).download();
-      type = "audio/mpeg";
+      const path = t[`${kind}AudioPath`]!;
+      [bytes] = await bucket().file(path).download();
+      type = path.endsWith(".wav") ? "audio/wav" : "audio/mpeg";
     } else {
       // Generate the spoken question (I1). Only the owner during the interview triggers generation.
       if (i.ownerUid !== v.uid || i.status !== "in_progress") throw new HttpError(404, "No audio for this question.");
@@ -40,18 +41,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         kind === "time" ? TIME_LINE
         : kind === "english" ? ENGLISH_LINE
         : kind === "simpler" ? `${t.simplerText === t.text ? "Here's the question again." : "Let me put it more simply."} ${t.simplerText}`
-        : `${spokenIntro(t.toneNote, t.kind, t.mainIndex, i.numQuestions)} ${t.text}`;
+        : `${spokenIntro(t.toneNote, t.kind, t.mainIndex, i.numQuestions, t.followupNumber)} ${t.text}`;
       try {
-        bytes = await speak({ interviewId: i.id, uid: i.ownerUid }, line);
+        const path = `audio/${i.id}/${turnId}-${kind}.wav`;
+        const stream = await speakStream({ interviewId: i.id, uid: i.ownerUid }, line, async (wav) => {
+          await bucket().file(path).save(wav, { contentType: "audio/wav", resumable: false });
+          await ref.update({ [`${kind}AudioPath`]: path });
+        });
+        void touch(i.id).catch(() => {});
+        return new Response(stream, { headers: { "Content-Type": "audio/wav", "Cache-Control": "private, no-store, no-transform", "X-Accel-Buffering": "no" } });
       } catch (e) {
         if (e instanceof AiError) return Response.json({ error: "The interviewer's voice didn't load.", code: "ai", step: "speech" }, { status: 502 });
         throw e;
       }
-      const path = `audio/${i.id}/${turnId}-${kind}.mp3`;
-      await bucket().file(path).save(bytes, { contentType: "audio/mpeg", resumable: false });
-      await ref.update({ [`${kind}AudioPath`]: path });
-      await touch(i.id);
-      type = "audio/mpeg";
     }
     return new Response(new Uint8Array(bytes), {
       headers: { "Content-Type": type, "Content-Length": String(bytes.length), "Cache-Control": "private, no-store" },

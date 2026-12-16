@@ -1,8 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baselineFrom, combineTone, composureNotes, decideToneResponse, summarizeLoudness, TONE_LINES, type Tone } from "../lib/tone";
+import { baselineFrom, combineTone, composureNotes, decideToneResponse as decide, RESPECT_LINE, summarizeLoudness, TONE_LINES, type Tone } from "../lib/tone";
 import { spokenIntro } from "../lib/turnLabels";
 
+import { EARLIER_RULES } from "../lib/rules";
+
+// Everything on, as before the rules could be changed
+const decideToneResponse = (t: Tone | null, before: (Tone | null)[]) => decide(t, before, EARLIER_RULES);
 const frames = (db: number, sec: number) => Array(Math.round(sec / 0.05)).fill(db);
 
 test("shouting needs sustained loudness well above the candidate's own level", () => {
@@ -32,17 +36,19 @@ test("responses: abusive warns once then ends; gentle lines don't nag; nonsense 
 });
 
 test("every spoken intro reads as complete, coherent sentences", () => {
-  const notes = [null, ...Object.values(TONE_LINES)];
+  const notes = [null, RESPECT_LINE, ...Object.values(TONE_LINES)];
   for (const note of notes)
     for (const kind of ["question", "followup"] as const)
       for (const mi of [0, 1, 2]) {
-        const s = spokenIntro(note, kind, mi, 3);
+        for (const nth of kind === "followup" ? [1, 2] : [1]) {
+        const s = spokenIntro(note, kind, mi, 3, nth);
         const sentences = s.match(/[^.!?]+[.!?]/g) ?? [];
         assert.equal(sentences.join("").length, s.length, `unterminated text: ${s}`);
         for (const x of sentences) assert.match(x.trim(), /^[A-Z]/, `sentence must start with a capital: ${s}`);
         // "that" right after a tone line would point at the tone line, not the answer
         if (note) assert.ok(!/follow-up on that/.test(s), s);
         assert.ok(!/\s{2,}/.test(s), s);
+        }
       }
 });
 

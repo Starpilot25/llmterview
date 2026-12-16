@@ -1,12 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composureNotes, decideToneResponse, poorlyHeard, resolveTone, TONE_LINES, type Tone } from "../lib/tone";
+import { composureNotes, decideToneResponse as decide, poorlyHeard, resolveTone, TONE_LINES, type Tone } from "../lib/tone";
 import { askKind } from "../lib/repeat";
 import { dropScolding } from "../lib/safety";
 import { assembleReport, buildReportInput } from "../lib/report";
 import { tonePrompt } from "../lib/prompts";
 import type { Turn } from "../lib/types";
 
+import { EARLIER_RULES } from "../lib/rules";
+
+// Everything on, as before the rules could be changed
+const decideToneResponse = (t: Tone | null, before: (Tone | null)[]) => decide(t, before, EARLIER_RULES);
 const heard = (s: string, c: number) => s.split(" ").map((w) => ({ w, c }));
 
 test("hate follows the same warn-then-end rule as insults, and they share one warning", () => {

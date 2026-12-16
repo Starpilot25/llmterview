@@ -505,6 +505,7 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .setting:first-of-type { border-top: 0; }
 .setting-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--secondary-container); color: var(--on-secondary-container); }
 .setting-text { display: flex; flex-direction: column; gap: 4px; }
+.rule-select { width: 100%; max-width: 420px; min-height: 48px; margin-top: 6px; padding: 0 12px; border: 1px solid var(--outline); border-radius: 12px; background: var(--field); color: inherit; font: inherit; }
 .setting-label { font-weight: 650; font-size: 16px; cursor: pointer; }
 /* Material 3 switch */
 .switch { -webkit-appearance: none; appearance: none; position: relative; width: 52px; height: 32px; margin-top: 4px; border-radius: 16px; border: 2px solid var(--outline); background: color-mix(in srgb, var(--outline-variant) 50%, transparent); cursor: pointer; flex: none; transition: background .2s var(--ease), border-color .2s; }
@@ -529,7 +530,7 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .qstep-q { display: flex; gap: 3px; }
 .qstep-q i { display: block; height: 6px; border-radius: 3px; background: var(--outline-variant, color-mix(in srgb, var(--outline) 45%, transparent)); transition: background .3s var(--ease); }
 .qstep-q i:first-child { width: 28px; }
-.qstep-q i:last-child { width: 14px; }
+.qstep-q i:not(:first-child) { width: 14px; }
 .qstep-q i.done { background: color-mix(in srgb, var(--primary) 55%, transparent); }
 .qstep-q i.now { background: var(--primary); }
 @media (forced-colors: active) { .qstep-q i { border: 1px solid CanvasText; } .qstep-q i.now, .qstep-q i.done { background: Highlight; } }

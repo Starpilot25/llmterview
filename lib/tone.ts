@@ -2,6 +2,8 @@
 // loudness as supporting evidence, and responds before its next question with a fixed, calm line.
 // Fixed lines keep the interviewer's own tone steady and can't be steered by what the candidate says.
 
+import type { InterviewRules } from "./rules";
+
 export type Tone = "neutral" | "angry" | "shouting" | "abusive" | "nervous" | "joking" | "nonsense" | "hateful" | "threatening" | "self_harm";
 export const MODEL_TONES = ["neutral", "angry", "abusive", "nervous", "joking", "nonsense", "hateful", "threatening", "self_harm"] as const;
 export type ModelTone = (typeof MODEL_TONES)[number];
@@ -114,6 +116,9 @@ export const TONE_LINES: Record<Exclude<Tone, "neutral" | "threatening" | "self_
   nonsense: "I didn't follow that answer. Please answer in a few clear sentences.",
 };
 
+/** Said instead when the rules don't end interviews over insults, so it never threatens to. */
+export const RESPECT_LINE = "Please keep this respectful. Let's continue.";
+
 /** Gentle lines are said at most this many times per interview, so the interviewer doesn't nag. */
 const GENTLE_MAX = 2;
 
@@ -126,20 +131,23 @@ export type ToneDecision = { kind: "none" } | { kind: "line"; line: string } | {
 
 /**
  * What the interviewer does about the answer just given, before its next question.
+ * Threats and self-harm always end it; the team's rules decide the rest (DECISIONS.md #73).
  * `previous` is the tones of earlier answers in this interview (oldest first).
  */
-export function decideToneResponse(tone: Tone | null | undefined, previous: (Tone | null | undefined)[]): ToneDecision {
+export function decideToneResponse(tone: Tone | null | undefined, previous: (Tone | null | undefined)[], rules: Pick<InterviewRules, "comments" | "endOnEmpty" | "endOnInsults">): ToneDecision {
   if (!tone || tone === "neutral") return { kind: "none" };
   if (tone === "self_harm") return { kind: "end", why: "support" };
   if (tone === "threatening") return { kind: "end", why: "threat" };
   if (tone === "abusive" || tone === "hateful") {
+    if (!rules.endOnInsults) return rules.comments ? { kind: "line", line: RESPECT_LINE } : { kind: "none" };
     const warned = previous.includes("abusive") || previous.includes("hateful");
     return warned ? { kind: "end", why: "conduct" } : { kind: "line", line: TONE_LINES[tone] };
   }
-  if (tone === "nonsense") {
+  if (tone === "nonsense" && rules.endOnEmpty) {
     const before = previous.slice(-(MAX_IN_A_ROW - 1));
     if (before.length === MAX_IN_A_ROW - 1 && before.every((t) => t === "nonsense")) return { kind: "end", why: "nonsense" };
   }
+  if (!rules.comments) return { kind: "none" }; // the report's composure notes cover it
   if (tone === "nervous" || tone === "joking") {
     const said = previous.filter((t) => t === tone).length;
     return said >= GENTLE_MAX ? { kind: "none" } : { kind: "line", line: TONE_LINES[tone] };

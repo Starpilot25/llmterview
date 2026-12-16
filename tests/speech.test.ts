@@ -40,8 +40,11 @@ test("repeated sounds and words are counted, emphasis isn't", () => {
   assert.equal(repeatsWorthNoting(7, 17), true);
 });
 
-test("hesitation sounds count as fillers when they're written down", () => {
-  assert.deepEqual(countFillers(w("Hmm, so, ehhhh, I sent the, mmmm, wrong file, er, uhhhh, yes, ah")).breakdown, { hmm: 1, eh: 1, mm: 1, er: 1, uh: 1, ah: 1 });
+test("hesitation sounds count as fillers only when the rules say so", () => {
+  const said = w("Hmm, so, ehhhh, I sent the, mmmm, wrong file, er, uhhhh, yes, ah");
+  assert.deepEqual(countFillers(said, 0, true).breakdown, { hmm: 1, eh: 1, mm: 1, er: 1, uh: 1, ah: 1 });
+  // By default only the spec's own list counts; the rest is listed apart
+  assert.deepEqual(countFillers(said), { total: 1, breakdown: { uh: 1 }, hesitations: { hmm: 1, eh: 1, mm: 1, er: 1, ah: 1 } });
   assert.equal(countFillers(w("I am the manager here")).total, 0);
 });
 

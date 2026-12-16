@@ -2,6 +2,7 @@ import { apiViewer, HttpError, jsonError } from "@/lib/server/auth";
 import { cleanTargetRole } from "@/lib/safety";
 import { col } from "@/lib/server/firebase";
 import { capStatus, getInterview, newId } from "@/lib/server/data";
+import { loadRules } from "@/lib/server/rules";
 import { prepareInterview, publicTurn } from "@/lib/server/flow";
 import { AiError } from "@/lib/server/ai";
 import { cleanLanguages } from "@/lib/languages";
@@ -20,6 +21,7 @@ export async function POST(req: Request) {
     if (role.length > 80) throw new HttpError(400, "Keep the target role under 80 characters.");
     const tz = isValidTimeZone(body.timezone) ? body.timezone : "UTC";
 
+    const { rules } = await loadRules();
     const id = newId();
     const now = new Date();
     const interview: Interview = {
@@ -29,6 +31,7 @@ export async function POST(req: Request) {
       ownerName: v.name,
       targetRole: role || null,
       languages: cleanLanguages(body.languages),
+      rules,
       length,
       numQuestions: QUESTIONS_FOR[length],
       plannedQuestions: [],

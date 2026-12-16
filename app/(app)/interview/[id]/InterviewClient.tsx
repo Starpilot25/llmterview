@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/Icon";
 import { api, Banner, ConfirmDialog } from "@/components/ui";
-import { currentMic, getMic, isAudioUnlocked, playAudio, startLoudness, startRecording, unlockAudio, VOICE_BASELINE_KEY, type Recording } from "@/lib/client/audio";
+import { currentMic, getMic, isAudioUnlocked, playAudio, playStream, startLoudness, startRecording, unlockAudio, VOICE_BASELINE_KEY, type Recording } from "@/lib/client/audio";
 import { summarizeLoudness } from "@/lib/tone";
 import { formatDuration } from "@/lib/measures";
 import { ANSWER_MAX_SEC } from "@/lib/types";
@@ -20,6 +20,7 @@ interface PTurn {
   mainIndex: number;
   text: string;
   parentText?: string | null;
+  followupNumber?: number | null;
   toneNote?: string | null;
   simplerText?: string | null;
 }
@@ -130,7 +131,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
     if (transcriptRef.current) transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
   }, [finalText, interim]);
 
-  /** The spec's failure rule: say so in plain words, retry once, then save as failed. */
+  /** The spec's failure rule: say so in plain words, retry once, then save what was captured: as failed, or as ended early if the connection was lost. */
   const withRetry = useCallback(
     async <T,>(what: string, fn: () => Promise<{ ok: true; data: T } | { ok: false; status: number; error: string; code?: string }>): Promise<T | null> => {
       let r = await fn();
@@ -152,7 +153,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         setNotice(null);
         return r.data;
       }
-      // Second failure: save as failed with what was captured
+      // Second failure: the server decides which it was
       finished.current = true;
       rec.current?.cancel();
       player.current?.stop();
@@ -225,26 +226,49 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       setTurn(t);
       setPhase("speaking");
       const cached = audioCache.current?.id === `${t.id}:${clip}` ? audioCache.current.bytes : null;
-      const bytes = cached ?? await withRetry<ArrayBuffer>("Interviewer voice", async () => {
+      const load = () => withRetry<Response>("Interviewer voice", async () => {
         try {
           const res = await fetch(`/api/interviews/${id}/turns/${t.id}/audio?kind=${clip}`);
           if (!res.ok) {
             const j = await res.json().catch(() => ({}));
             return { ok: false as const, status: res.status, error: j.error ?? "The interviewer's voice didn't load.", code: j.code };
           }
-          return { ok: true as const, data: await res.arrayBuffer() };
+          return { ok: true as const, data: res };
         } catch {
           return { ok: false as const, status: 0, error: "Connection problem while loading the question.", code: "network" };
         }
       });
-      if (!bytes || finished.current) return;
-      audioCache.current = { id: `${t.id}:${clip}`, bytes };
-      try {
+      const play = async (bytes: ArrayBuffer) => {
         const p = playAudio(bytes, setLevel);
         player.current = p;
         await p.done;
-      } catch {
-        setNotice({ kind: "info", text: "The question audio couldn't play on this device. Read the question above and answer when you're ready." });
+      };
+      // The voice starts while the rest of it is still being made. If it breaks off, it's loaded once more.
+      for (let tries = 1; ; tries++) {
+        try {
+          if (cached) {
+            await play(cached);
+            break;
+          }
+          const res = await load();
+          if (!res || finished.current) return;
+          let bytes: ArrayBuffer | null;
+          if (res.body && res.headers.get("content-type") === "audio/wav") {
+            const p = playStream(res.body, setLevel);
+            player.current = p;
+            bytes = await p.done;
+          } else {
+            bytes = await res.arrayBuffer();
+            await play(bytes);
+          }
+          if (bytes) audioCache.current = { id: `${t.id}:${clip}`, bytes };
+          break;
+        } catch {
+          if (finished.current) return;
+          if (tries < 2 && !cached) continue;
+          setNotice({ kind: "info", text: "The question audio couldn't play on this device. Read the question above and answer when you're ready." });
+          break;
+        }
       }
       player.current = null;
       if (!finished.current) await listen();
@@ -492,7 +516,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             {refunded ? (
               <>The AI service failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. A failed interview doesn&apos;t count toward your daily limit.</>
             ) : (
-              <>That step failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. It looks like a connection or recording problem rather than an AI failure, so it still counts toward your daily limit.</>
+              <>The connection was lost, so this interview <strong>ended early</strong>. The answers you already gave are saved, and you&apos;ll get a report on them. It counts toward your daily limit.</>
             )}
           </Banner>
           <div className="row">
@@ -538,22 +562,23 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             ? { title: "Wrapping up", sub: "Saving your answers…" }
             : { title: "Getting ready", sub: turn && turn.order > 0 ? "Loading the question…" : "Loading the first question…" };
 
+  const step = turn?.kind === "followup" ? (turn.followupNumber ?? 1) : 0;
+
   return (
     <main className="page narrow" style={{ paddingTop: 20 }} data-no-reveal>
       <div className="row" style={{ marginBottom: 14 }}>
         <div className="qstep">
           <span className="qstep-label">
             Question {qNum} of {numQuestions}
-            {turn?.kind === "followup" ? <span className="qstep-part"> · Follow-up</span> : null}
+            {turn?.kind === "followup" ? <span className="qstep-part"> · {turn.followupNumber === 2 ? "Second follow-up" : "Follow-up"}</span> : null}
           </span>
-          {/* Each question is a pair: the question, then its follow-up. Done, current and upcoming steps. */}
+          {/* Each question is a pair: the question, then its follow-up. A second follow-up adds a step when it comes up. */}
           <span className="qstep-track" aria-hidden="true">
             {Array.from({ length: numQuestions }, (_, q) => (
               <span key={q} className="qstep-q">
-                {(["question", "followup"] as const).map((k, j) => {
-                  const pos = q * 2 + j;
-                  const cur = turn ? turn.mainIndex * 2 + (turn.kind === "followup" ? 1 : 0) : -1;
-                  return <i key={k} className={pos < cur ? "done" : pos === cur ? "now" : ""} />;
+                {Array.from({ length: q === turn?.mainIndex && step === 2 ? 3 : 2 }, (_, j) => {
+                  const at = turn ? q - turn.mainIndex || j - step : 1; // before, at or after the current step
+                  return <i key={j} className={at < 0 ? "done" : at === 0 ? "now" : ""} />;
                 })}
               </span>
             ))}

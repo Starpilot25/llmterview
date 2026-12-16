@@ -61,7 +61,7 @@ function MicHelp({ error, browser, mobile }: { error: MicError; browser: string;
   );
 }
 
-export function SetupClient({ initialLength = "short", initialRole = "" }: { initialLength?: "short" | "standard"; initialRole?: string }) {
+export function SetupClient({ initialLength = "short", initialRole = "", followupText }: { initialLength?: "short" | "standard"; initialRole?: string; followupText: string }) {
   const router = useRouter();
   const [support, setSupport] = useState<SupportResult | null>(null);
   const [cap, setCap] = useState<Cap | null>(null);
@@ -246,7 +246,7 @@ export function SetupClient({ initialLength = "short", initialRole = "" }: { ini
                 {length === "standard" ? <Icon name="check" size={18} /> : null}Standard <span className="sub">5 questions</span>
               </button>
             </div>
-            <span className="help">Each question gets one follow-up about what you said. Plan on about {length === "short" ? "10–15" : "15–25"} minutes.</span>
+            <span className="help">{followupText} Plan on about {length === "short" ? "10–15" : "15–25"} minutes.</span>
           </div>
         </section>
 

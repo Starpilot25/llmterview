@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LocalDate } from "@/components/ui";
 import { Icon } from "@/components/Icon";
+import { rulesLabel } from "@/lib/rules";
 import { statusLabel, type Interview, type Rating } from "@/lib/types";
 
 export function TeamView({ interviews, ratings }: { interviews: Interview[]; ratings: Map<string, Rating> }) {
@@ -30,6 +31,10 @@ export function TeamView({ interviews, ratings }: { interviews: Interview[]; rat
             <Icon name="chart" />
             Evaluations
           </a>
+          <a className="btn btn-text" href="/team/rules">
+            <Icon name="settings" />
+            Interview rules
+          </a>
           <a className="btn btn-text" href="/team/version">
             <Icon name="info" />
             Version
@@ -56,6 +61,7 @@ export function TeamView({ interviews, ratings }: { interviews: Interview[]; rat
                     <th>User</th>
                     <th>Date</th>
                     <th>Status</th>
+                    <th>Rules</th>
                     <th>Rating</th>
                     <th>AI cost</th>
                     <th><span className="sr-only">Open</span></th>
@@ -78,6 +84,7 @@ export function TeamView({ interviews, ratings }: { interviews: Interview[]; rat
                           </span>
                           {i.deletedByUser ? <span className="chip err" style={{ marginLeft: 6 }}>Deleted by user</span> : null}
                         </td>
+                        <td data-label="Rules">{rulesLabel(i.rules)}</td>
                         <td data-label="Rating">{r ? r.score : <span className="muted">None</span>}</td>
                         <td data-label="AI cost">${(i.aiCostUsd ?? 0).toFixed(2)}</td>
                         <td data-label="">

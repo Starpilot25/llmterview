@@ -101,7 +101,7 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
                 <span className="lp-mini-sub">Listening to you · 1:12</span>
                 <span className="lp-mini-btn">Done answering</span>
               </div>
-              <p>Answer out loud. Each question gets a follow-up on what you said.</p>
+              <p>Answer out loud. Follow-ups pick up on what you said.</p>
             </article>
             <article className="card lp-step">
               <span className="lp-step-n">3 · Report</span>
