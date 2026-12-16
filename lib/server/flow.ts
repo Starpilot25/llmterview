@@ -205,7 +205,7 @@ export async function submitAnswer(
     const r = await respond(tone);
     if (r.end) return { kind: "done", status: await finish(i, r.why) }; // even if the follow-up failed
     if (followup instanceof Error) throw followup;
-    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, followup, r.note);
+    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, dropScolding(followup, tone), r.note);
     return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
   }
   const nextMain = turn.mainIndex + 1;
@@ -338,7 +338,7 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ma
       validate: (x) => {
         const f = (x as { followup?: unknown }).followup;
         if (typeof f !== "string" || f.trim().length < 5) throw new Error("No follow-up");
-        return dropScolding(f.replace(/\s+/g, " "));
+        return f.trim().replace(/\s+/g, " ");
       },
     });
   const check = (f: string) => followupProblem(f) ?? (repeatsQuestion(f, mainQuestion) ? "repeats the main question" : null);

@@ -3,7 +3,7 @@ import "server-only";
 import { claudeJson, speak, transcribe } from "./ai";
 import { classifyToneText, generateFollowup, generateReport, suggestLanguages } from "./flow";
 import { MODELS } from "../pricing";
-import { fence, FALLBACK_FOLLOWUP, followupProblem } from "../safety";
+import { dropScolding, fence, FALLBACK_FOLLOWUP, followupProblem } from "../safety";
 import type { EvalCase, FollowupCase, LanguageCase, ReportCase, ToneCase, VoiceCase } from "../evals/cases";
 import { wordErrorRate } from "../evals/wer";
 import type { Report, Turn, Word } from "../types";
@@ -53,7 +53,9 @@ async function judge<T>(ctx: Ctx, instructions: string, material: string): Promi
 
 // ---------- Follow-ups ----------
 async function runFollowup(ctx: Ctx, c: FollowupCase): Promise<Omit<EvalResult, "id" | "ms">> {
-  const f = await generateFollowup(ctx, c.role, c.question, c.answer);
+  // As in a live interview: the tone is read alongside, and decides whether a scolding opener is dropped.
+  const [raw, read] = await Promise.all([generateFollowup(ctx, c.role, c.question, c.answer), classifyToneText(ctx, c.question, c.answer, null, c.role)]);
+  const f = dropScolding(raw, read?.tone ?? null);
   const checks: EvalCheck[] = [];
   const usedFallback = f === FALLBACK_FOLLOWUP;
   const problem = followupProblem(f);

@@ -75,11 +75,20 @@ const SCOLD_RES = [
   /^I (?:didn(?:'|’)t|did not|couldn(?:'|’)t) (?:catch|follow|hear|understand|get)\b[^.?!,]*(?:,\s*so\s+|[.!]\s+)/i,
 ];
 
-/** Drops an opener that scolds or comments on the answer: the fixed tone line already did that. */
-export function dropScolding(followup: string): string {
-  let t = followup.trim();
+/** Answers with nothing in them worth referring back to. The fixed tone line has already commented on them. */
+const NOTHING_TO_BUILD_ON = ["abusive", "hateful", "nonsense"];
+
+/**
+ * Drops an opener that scolds or describes the answer, but only after an insulting, hateful or nonsense one
+ * (DECISIONS.md #72). After any other answer, "Your last answer showed…, so could you…" is a good follow-up.
+ */
+export function dropScolding(followup: string, tone: string | null): string {
+  const full = followup.trim();
+  if (!tone || !NOTHING_TO_BUILD_ON.includes(tone)) return full;
+  let t = full;
   for (const re of SCOLD_RES) t = t.replace(re, "");
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  return followupProblem(t) ? full : t; // never leave something that no longer asks anything
 }
 
 /** True when the follow-up mostly repeats the main question (the "looping interviewer" complaint). */

@@ -81,12 +81,22 @@ test("the tone prompt includes the target role", () => {
   assert.ok(!tonePrompt("Q", "A", "Normal").user.includes("<target_role>"));
 });
 
-test("scolding openers are dropped from follow-ups, and nothing else is", () => {
-  assert.equal(dropScolding("The answer was mostly nonsense, so could you describe one real project?"), "Could you describe one real project?");
-  assert.equal(dropScolding("Let's focus on the question. Can you give me one real example?"), "Can you give me one real example?");
-  assert.equal(dropScolding("I didn't catch a concrete example there. Could you describe one?"), "Could you describe one?");
-  assert.equal(dropScolding("That's a nonsense answer, so please give me one real example."), "Please give me one real example.");
-  assert.equal(dropScolding("That answer contained insults and no example, so could you describe one real time you disagreed?"), "Could you describe one real time you disagreed?");
-  assert.equal(dropScolding("That answer contains insults rather than an example, so could you describe one real situation?"), "Could you describe one real situation?");
-  for (const s of ["Your answer included a rollback. How long did it take?", "That's a big change, so how did you test it?", "You said your answer was to call the customer. What happened next?", "You mentioned the rollback. How long did it take?", "Let's say the customer had refused. What would you have done?"]) assert.equal(dropScolding(s), s);
+test("scolding openers are dropped after insulting, hateful and nonsense answers", () => {
+  assert.equal(dropScolding("The answer was mostly nonsense, so could you describe one real project?", "nonsense"), "Could you describe one real project?");
+  assert.equal(dropScolding("Let's focus on the question. Can you give me one real example?", "nonsense"), "Can you give me one real example?");
+  assert.equal(dropScolding("I didn't catch a concrete example there. Could you describe one?", "nonsense"), "Could you describe one?");
+  assert.equal(dropScolding("That's a nonsense answer, so please give me one real example.", "nonsense"), "Please give me one real example.");
+  assert.equal(dropScolding("That answer contained insults and no example, so could you describe one real time you disagreed?", "nonsense"), "Could you describe one real time you disagreed?");
+  assert.equal(dropScolding("That answer contains insults rather than an example, so could you describe one real situation?", "nonsense"), "Could you describe one real situation?");
+  for (const s of ["Your answer included a rollback. How long did it take?", "That's a big change, so how did you test it?", "You said your answer was to call the customer. What happened next?", "You mentioned the rollback. How long did it take?", "Let's say the customer had refused. What would you have done?"]) assert.equal(dropScolding(s, "nonsense"), s);
+});
+
+test("after any other answer, the follow-up is spoken exactly as written", () => {
+  for (const s of [
+    "You indicated you worked at a Kosher supermarket, so could you describe what you sold?",
+    "Your last answer revealed more about the leadership position, so could you demonstrate a leadership trait you have?",
+    "Your answer had no shortage of detail. What happened next?",
+    "Let's go back to the rollback. How long did it take?",
+  ]) for (const tone of ["neutral", "nervous", "joking", "angry", null]) assert.equal(dropScolding(s, tone), s);
+  for (const tone of ["abusive", "hateful", "nonsense"]) assert.equal(dropScolding("That answer contains insults, so could you describe one real situation?", tone), "Could you describe one real situation?");
 });
