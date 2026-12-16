@@ -3,6 +3,7 @@ import { bucket, col } from "@/lib/server/firebase";
 import { loadVisibleInterview, touch } from "@/lib/server/data";
 import { speak, AiError } from "@/lib/server/ai";
 import type { Turn } from "@/lib/types";
+import { spokenLeadIn } from "@/lib/turnLabels";
 
 export const maxDuration = 30;
 
@@ -31,7 +32,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       // Generate the spoken question (I1). Only the owner during the interview triggers generation.
       if (i.ownerUid !== v.uid || i.status !== "in_progress") throw new HttpError(404, "No audio for this question.");
       try {
-        bytes = await speak({ interviewId: i.id, uid: i.ownerUid }, t.text);
+        bytes = await speak({ interviewId: i.id, uid: i.ownerUid }, `${spokenLeadIn(t.kind, t.mainIndex, i.numQuestions)} ${t.text}`);
       } catch (e) {
         if (e instanceof AiError) return Response.json({ error: "The interviewer's voice didn't load.", code: "ai", step: "speech" }, { status: 502 });
         throw e;

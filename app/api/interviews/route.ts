@@ -63,7 +63,7 @@ export async function POST(req: Request) {
     try {
       const first = await prepareInterview(interview);
       const fresh = await getInterview(id);
-      return Response.json({ id, turn: publicTurn(first), numQuestions: interview.numQuestions, plannedCount: fresh?.plannedQuestions.length ?? 0 });
+      return Response.json({ id, turn: publicTurn(first, fresh?.plannedQuestions ?? interview.plannedQuestions ?? []), numQuestions: interview.numQuestions, plannedCount: fresh?.plannedQuestions.length ?? 0 });
     } catch (e) {
       if (e instanceof AiError) {
         return Response.json({ id, error: "The interviewer couldn't prepare your questions.", code: "ai", step: e.step }, { status: 502 });

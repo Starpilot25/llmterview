@@ -16,6 +16,7 @@ interface PTurn {
   kind: "question" | "followup";
   mainIndex: number;
   text: string;
+  parentText?: string | null;
 }
 
 type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
@@ -385,15 +386,29 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           ? { title: "Interviewer is thinking", sub: "One moment…" }
           : phase === "ending"
             ? { title: "Wrapping up", sub: "Saving your answers…" }
-            : { title: "Getting ready", sub: "Loading the first question…" };
+            : { title: "Getting ready", sub: turn && turn.order > 0 ? "Loading the question…" : "Loading the first question…" };
 
   return (
     <main className="page narrow" style={{ paddingTop: 20 }}>
       <div className="row" style={{ marginBottom: 14 }}>
-        <span className="chip info">
-          Question {qNum} of {numQuestions}
-        </span>
-        {turn?.kind === "followup" ? <span className="chip">Follow-up</span> : null}
+        <div className="qstep">
+          <span className="qstep-label">
+            Question {qNum} of {numQuestions}
+            {turn?.kind === "followup" ? <span className="qstep-part"> · Follow-up</span> : null}
+          </span>
+          {/* Each question is a pair: the question, then its follow-up. Done, current and upcoming steps. */}
+          <span className="qstep-track" aria-hidden="true">
+            {Array.from({ length: numQuestions }, (_, q) => (
+              <span key={q} className="qstep-q">
+                {(["question", "followup"] as const).map((k, j) => {
+                  const pos = q * 2 + j;
+                  const cur = turn ? turn.mainIndex * 2 + (turn.kind === "followup" ? 1 : 0) : -1;
+                  return <i key={k} className={pos < cur ? "done" : pos === cur ? "now" : ""} />;
+                })}
+              </span>
+            ))}
+          </span>
+        </div>
         {props.targetRole ? <span className="chip">{props.targetRole}</span> : null}
         <span className="spacer" />
         <button className="btn btn-danger-text btn-sm" onClick={() => setConfirmEnd(true)} disabled={phase === "processing" || phase === "ending" || phase === "loading"}>
@@ -433,10 +448,16 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
               {status.sub}
             </p>
           </div>
+          {turn?.kind === "followup" ? (
+            <div className="followup-context">
+              <span className="fc-label">Follow-up on your answer to:</span>
+              {turn.parentText ? <span className="fc-parent">{turn.parentText}</span> : null}
+            </div>
+          ) : null}
           {turn ? <h1 className="question-text" style={{ textAlign: "center" }}>{turn.text}</h1> : <div className="progress"><i /></div>}
           {/* One short announcement per phase change, so screen readers aren't interrupted by the ticking timer (WCAG 4.1.3). */}
           <p className="sr-only" role="status" aria-live="polite">
-            {phase === "speaking" && turn ? `Question ${qNum}${turn.kind === "followup" ? ", follow-up" : ""}: ${turn.text}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
+            {phase === "speaking" && turn ? turn.kind === "followup" ? `Question ${qNum} of ${numQuestions}, follow-up on your answer: ${turn.text}` : `Question ${qNum} of ${numQuestions}: ${turn.text}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
           </p>
         </section>
 

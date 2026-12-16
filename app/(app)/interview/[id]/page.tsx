@@ -21,7 +21,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ id: 
       interviewId={id}
       numQuestions={i.numQuestions}
       targetRole={i.targetRole}
-      initialTurn={last ? publicTurn(last) : null}
+      initialTurn={last ? publicTurn(last, i.plannedQuestions ?? []) : null}
       lastAnswered={!!last?.answerTranscript}
       settings={{ ...DEFAULT_SETTINGS, ...(v.settings ?? {}) }}
     />

@@ -13,8 +13,10 @@ import { EXTRA_TIME_SEC } from "../settings";
 
 const turnId = (order: number) => `t${String(order).padStart(2, "0")}`;
 
-export function publicTurn(t: Turn) {
-  return { id: t.id, order: t.order, kind: t.kind, mainIndex: t.mainIndex, text: t.text };
+export function publicTurn(t: Turn, plannedQuestions: string[]) {
+  // A follow-up carries its main question so the screen can show what it follows up on.
+  const parentText = t.kind === "followup" ? (plannedQuestions[t.mainIndex] ?? null) : null;
+  return { id: t.id, order: t.order, kind: t.kind, mainIndex: t.mainIndex, text: t.text, parentText };
 }
 
 async function createTurn(i: Interview, order: number, kind: Turn["kind"], mainIndex: number, text: string): Promise<Turn> {
@@ -120,7 +122,7 @@ export async function submitAnswer(
   if (input.endAfter) return { kind: "done", status: await finish(i, "user") };
 
   // Already moved on (retry after a later failure)?
-  if (last.id !== turn.id) return { kind: "next", turn: publicTurn(last) };
+  if (last.id !== turn.id) return { kind: "next", turn: publicTurn(last, i.plannedQuestions) };
 
   // What's next?
   const followupsSoFar = turns.filter((t) => t.mainIndex === turn.mainIndex && t.kind === "followup").length;
@@ -146,12 +148,12 @@ export async function submitAnswer(
       },
     });
     const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, followup);
-    return { kind: "next", turn: publicTurn(t) };
+    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
   }
   const nextMain = turn.mainIndex + 1;
   if (nextMain < i.numQuestions) {
     const t = await createTurn(i, turn.order + 1, "question", nextMain, i.plannedQuestions[nextMain]);
-    return { kind: "next", turn: publicTurn(t) };
+    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
   }
   return { kind: "done", status: await finish(i, "questions_done") };
 }
