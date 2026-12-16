@@ -61,6 +61,8 @@ export async function claudeJson<T>(
     maxTokens: number;
     timeoutMs: number;
     validate: (x: unknown) => T;
+    /** Claude 5.5 models think by default, and thinking counts toward max_tokens. */
+    reasoning?: { effort: "low" | "medium" | "high"; thinking: "off" | "adaptive" };
   },
 ): Promise<T> {
   const t0 = Date.now();
@@ -68,20 +70,26 @@ export async function claudeJson<T>(
   let raw: string | null = null;
   let cost = 0;
   try {
-    const res = await anthropic().messages.create(
-      {
-        model: opts.model,
-        max_tokens: opts.maxTokens,
-        system: opts.system,
-        messages: [{ role: "user", content: opts.user }],
-      },
-      { timeout: opts.timeoutMs },
-    );
+    const r = opts.reasoning ?? { effort: "medium", thinking: "adaptive" };
+    const thinking = r.thinking === "adaptive" ? { type: "adaptive" } : opts.model.startsWith("claude-sonnet") ? { type: "between_tools" } : { type: "disabled" };
+    const body = {
+      model: opts.model,
+      max_tokens: opts.maxTokens,
+      system: opts.system,
+      messages: [{ role: "user" as const, content: opts.user }],
+      thinking,
+      output_config: { effort: r.effort },
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const res = await anthropic().messages.create(body as any, { timeout: opts.timeoutMs });
     cost = anthropicCost(opts.model, res.usage.input_tokens, res.usage.output_tokens);
     raw = res.content
       .filter((b): b is Anthropic.TextBlock => b.type === "text")
       .map((b) => b.text)
       .join("");
+    if (!raw.trim()) {
+      throw new Error(`Empty reply (stop_reason: ${res.stop_reason}, output tokens: ${res.usage.output_tokens}, blocks: ${res.content.map((b) => b.type).join(",") || "none"})`);
+    }
     const parsed = parseJsonLoose(raw);
     const value = opts.validate(parsed);
     await logAiCall({ ...ctx, step: opts.step, promptVersion: opts.promptVersion, model: opts.model, input, output: raw, responseMs: Date.now() - t0, costUsd: cost, error: null });

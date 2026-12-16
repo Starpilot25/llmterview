@@ -38,8 +38,9 @@ export async function prepareInterview(i: Interview): Promise<Turn> {
         promptVersion: PROMPT_VERSIONS.questions,
         model: MODELS.fast,
         ...p,
-        maxTokens: 800,
+        maxTokens: 1500,
         timeoutMs: 20000,
+        reasoning: { effort: "low", thinking: "off" },
         validate: (x) => {
           const q = (x as { questions?: unknown }).questions;
           if (!Array.isArray(q) || q.length < i.numQuestions || q.some((s) => typeof s !== "string" || !s.trim())) {
@@ -135,8 +136,9 @@ export async function submitAnswer(
       promptVersion: PROMPT_VERSIONS.followup,
       model: MODELS.fast,
       ...p,
-      maxTokens: 300,
+      maxTokens: 1000,
       timeoutMs: 12000,
+      reasoning: { effort: "low", thinking: "off" },
       validate: (x) => {
         const f = (x as { followup?: unknown }).followup;
         if (typeof f !== "string" || f.trim().length < 5) throw new Error("No follow-up");
@@ -205,8 +207,9 @@ export async function ensureReport(i: Interview): Promise<ReportResult> {
         promptVersion: PROMPT_VERSIONS.report,
         model: MODELS.report,
         ...p,
-        maxTokens: 4000,
-        timeoutMs: 50000,
+        maxTokens: 16000,
+        timeoutMs: 55000,
+        reasoning: { effort: "medium", thinking: "adaptive" },
         validate: validateRawReport(groups),
       },
     );

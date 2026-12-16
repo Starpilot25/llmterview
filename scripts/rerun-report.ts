@@ -33,7 +33,8 @@ async function main() {
     const groups = buildReportInput(interview.plannedQuestions, turns);
     const p = prompts.reportPrompt(interview.targetRole, groups);
     try {
-      const res = await client.messages.create({ model, max_tokens: 4000, system: p.system, messages: [{ role: "user", content: p.user }] });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const res = await client.messages.create({ model, max_tokens: 16000, system: p.system, messages: [{ role: "user", content: p.user }], thinking: { type: "adaptive" }, output_config: { effort: "medium" } } as any);
       const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
       const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
       const fresh = assembleReport(interview.id, turns, groups, validateRawReport(groups)(json), { promptVersion: version, model });
