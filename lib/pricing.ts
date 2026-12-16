@@ -19,6 +19,8 @@ const DEEPGRAM = {
   sttPrerecordedPerMin: 0.0043,
   sttStreamingPerMin: 0.0077,
   ttsPer1kChars: 0.03,
+  multilingualPerMin: 0.001, // on top of the English rate
+  keytermsPerMin: 0.0013,
 };
 
 export function anthropicCost(model: string, inputTokens: number, outputTokens: number) {
@@ -27,8 +29,8 @@ export function anthropicCost(model: string, inputTokens: number, outputTokens: 
   return (inputTokens * p.in + outputTokens * p.out) / 1_000_000;
 }
 
-export function sttCost(seconds: number, streaming = false) {
-  const rate = streaming ? DEEPGRAM.sttStreamingPerMin : DEEPGRAM.sttPrerecordedPerMin;
+export function sttCost(seconds: number, streaming = false, extra: { multilingual?: boolean; terms?: boolean } = {}) {
+  const rate = (streaming ? DEEPGRAM.sttStreamingPerMin : DEEPGRAM.sttPrerecordedPerMin) + (extra.multilingual ? DEEPGRAM.multilingualPerMin : 0) + (extra.terms ? DEEPGRAM.keytermsPerMin : 0);
   return (Math.max(0, seconds) / 60) * rate;
 }
 

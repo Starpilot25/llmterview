@@ -1,7 +1,8 @@
 // Turns transcripts + analyzer output into the saved Report. Pure (no server imports) so the offline
 // rerun script can use exactly the same logic (spec D2).
-import { countFillers, fillerFlagged, lengthFlagged, lengthMax, perMinute, quoteAppearsIn, startFlagged } from "./measures";
+import { countFillers, fillerFlagged, lengthFlagged, lengthMax, normalizeForQuote, perMinute, quoteAppearsIn, startFlagged } from "./measures";
 import { reportTextProblem } from "./safety";
+import { otherLanguageShare } from "./languages";
 import { composureNotes } from "./tone";
 import type { ReportInputGroup } from "./prompts";
 import type { Report, ReportAnswer, ReportFix, Turn, TurnMeasures } from "./types";
@@ -44,12 +45,14 @@ interface RawTurn {
   likeFillerCount?: number;
   rambling?: boolean;
   ramblingQuote?: string | null;
+  ramblingQuoteEnglish?: string | null;
   ramblingReason?: string | null;
 }
 interface RawAnswer {
   answerNumber: number;
   note: string;
   quote: string;
+  quoteEnglish?: string | null;
   turns?: RawTurn[];
 }
 interface RawReport {
@@ -88,6 +91,12 @@ export function validateRawReport(groups: ReportInputGroup[]) {
   };
 }
 
+/** A translation worth showing: present, safe, and not just the quote again. */
+function translation(english: unknown, quote: string | null): string | null {
+  if (typeof english !== "string" || !quote || reportTextProblem(english)) return null;
+  return normalizeForQuote(english) === normalizeForQuote(quote) ? null : english.trim();
+}
+
 export function assembleReport(
   interviewId: string,
   turns: Turn[],
@@ -113,17 +122,20 @@ export function assembleReport(
         fillerPerMin: pm,
         fillerFlagged: fillerFlagged(pm),
         fillerBreakdown: breakdown,
+        ...(otherLanguageShare(t.answerWords ?? []) > 0.3 ? { otherLanguage: true } : {}),
         answerLengthSec: t.answerLengthSec ?? null,
         lengthFlagged: lengthFlagged(t.answerLengthSec, t.limitSec),
         lengthMaxSec: lengthMax(t.limitSec),
         rambling: Boolean(rt?.rambling),
         ramblingQuote,
+        ...(translation(rt?.ramblingQuoteEnglish, ramblingQuote) ? { ramblingQuoteEnglish: translation(rt?.ramblingQuoteEnglish, ramblingQuote) } : {}),
         ramblingReason: rt?.rambling ? (rt.ramblingReason ?? null) : null,
         timeToStartSec: t.timeToStartSec ?? null,
         startFlagged: startFlagged(t.timeToStartSec),
       };
     });
-    return { mainIndex: byId.get(g.turns[0].turnId)!.mainIndex, question: g.question, note: a.note.trim(), quote: a.quote.trim(), turns: measures };
+    const quoteEnglish = translation(a.quoteEnglish, a.quote);
+    return { mainIndex: byId.get(g.turns[0].turnId)!.mainIndex, question: g.question, note: a.note.trim(), quote: a.quote.trim(), ...(quoteEnglish ? { quoteEnglish } : {}), turns: measures };
   });
   const fixes: ReportFix[] = raw.fixes.slice(0, 3).map((f) => ({ text: f.text.trim(), answerNumber: Number(f.answerNumber) }));
   const composure = composureNotes(

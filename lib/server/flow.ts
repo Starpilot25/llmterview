@@ -4,7 +4,8 @@ import { col, bucket } from "./firebase";
 import { claudeJson, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
 import { getReport, getTurns, touch } from "./data";
-import { followupPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, tonePrompt } from "../prompts";
+import { followupPrompt, languagesPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, termsPrompt, tonePrompt } from "../prompts";
+import { cleanLanguages, cleanTerms, languageName, MAX_EXTRA_LANGUAGES, mergeTerms } from "../languages";
 import { decideToneResponse, describeLoudness, MAX_IN_A_ROW, MODEL_TONES, resolveTone, type EndReason, type Loudness, type ModelTone, type Tone } from "../tone";
 import { MODELS, sttCost } from "../pricing";
 import { timing } from "../measures";
@@ -35,8 +36,8 @@ export async function prepareInterview(i: Interview): Promise<Turn> {
   if (existing.length) return existing[existing.length - 1];
   let planned = i.plannedQuestions;
   if (!planned?.length) {
-    const p = questionsPrompt(i.targetRole, i.numQuestions);
-    planned = await claudeJson(
+    const p = questionsPrompt(i.targetRole, i.numQuestions, i.languages);
+    const plan = await claudeJson(
       { interviewId: i.id, uid: i.ownerUid },
       {
         step: "question",
@@ -48,6 +49,7 @@ export async function prepareInterview(i: Interview): Promise<Turn> {
         reasoning: { effort: "low", thinking: "off" },
         validate: (x) => {
           const q = (x as { questions?: unknown }).questions;
+          const terms = cleanTerms((x as { terms?: unknown }).terms);
           if (!Array.isArray(q) || q.length < i.numQuestions || q.some((s) => typeof s !== "string" || !s.trim())) {
             throw new Error("Wrong number of questions");
           }
@@ -55,11 +57,12 @@ export async function prepareInterview(i: Interview): Promise<Turn> {
             const why = questionProblem(s);
             if (why) throw new Error(`A planned question failed the safety check (${why})`);
           }
-          return (q as string[]).slice(0, i.numQuestions).map((s) => s.trim());
+          return { questions: (q as string[]).slice(0, i.numQuestions).map((s) => s.trim()), terms };
         },
       },
     );
-    await col.interviews().doc(i.id).update({ plannedQuestions: planned });
+    planned = plan.questions;
+    await col.interviews().doc(i.id).update({ plannedQuestions: planned, terms: plan.terms });
   }
   return createTurn({ ...i, plannedQuestions: planned }, 0, "question", 0, planned[0]);
 }
@@ -75,6 +78,7 @@ function extFor(mime: string) {
 export type SubmitResult =
   | { kind: "empty" }
   | { kind: "ask"; ask: AskKind }
+  | { kind: "language"; code: string; name: string; canAdd: boolean }
   | { kind: "next"; turn: ReturnType<typeof publicTurn> }
   | { kind: "done"; status: Interview["status"] };
 
@@ -114,10 +118,17 @@ export async function submitAnswer(
     const path = `audio/${i.id}/${turn.id}-answer.${extFor(mime)}`;
     await bucket().file(path).save(Buffer.from(input.audio), { contentType: mime, resumable: false, metadata: { cacheControl: "private, max-age=0" } });
     if (input.liveSec > 0) {
-      await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (live streaming)`, input: `${Math.round(input.liveSec)} s of live audio for the on-screen transcript (${turn.id})`, output: null, responseMs: 0, costUsd: sttCost(input.liveSec, true), error: null });
+      await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (live streaming)`, input: `${Math.round(input.liveSec)} s of live audio for the on-screen transcript (${turn.id})`, output: null, responseMs: 0, costUsd: sttCost(input.liveSec, true, { multilingual: !!i.languages?.length, terms: !!i.terms?.length }), error: null });
     }
-    const { transcript, words, durationSec } = await transcribe(ctx, input.audio, mime, `gs://${path}`);
+    const { transcript, words, durationSec, unexpected } = await transcribe(ctx, input.audio, mime, `gs://${path}`, { languages: i.languages, terms: i.terms });
     if (!transcript.trim() || !words.length) return nothingHeard();
+    // A whole answer in a language that isn't turned on: ask for English, with no warning and no tone check.
+    // When the candidate is ending the interview there's no second try, so the answer is kept as it is.
+    if (unexpected && !input.endAfter) {
+      await col.turns(i.id).doc(turn.id).update({ emptyTries: 0 });
+      await touch(i.id);
+      return { kind: "language", code: unexpected, name: languageName(unexpected), canAdd: (i.languages?.length ?? 0) < MAX_EXTRA_LANGUAGES };
+    }
     // The whole answer is a request ("What do you mean?", "Skip"), not an answer.
     const ask = askKind(transcript);
     if (ask) {
@@ -167,14 +178,16 @@ export async function submitAnswer(
   if (last.id !== turn.id) return { kind: "next", turn: publicTurn(last, i.plannedQuestions) };
 
   // What's next?
+  const main = turns.find((t) => t.mainIndex === turn.mainIndex && t.kind === "question")!;
+  const moreToCome = turn.kind === "question" || turn.mainIndex + 1 < i.numQuestions;
+  const termsP = moreToCome ? updateTerms(ctx, i, main.text, turn.answerTranscript ?? "", i.plannedQuestions[turn.mainIndex + 1] ?? null) : Promise.resolve();
   const followupsSoFar = turns.filter((t) => t.mainIndex === turn.mainIndex && t.kind === "followup").length;
   if (followupsSoFar < FOLLOWUPS_PER_QUESTION) {
-    const main = turns.find((t) => t.mainIndex === turn.mainIndex && t.kind === "question")!;
     const answerSoFar = turns
       .filter((t) => t.mainIndex === turn.mainIndex)
       .map((t) => t.answerTranscript ?? "")
       .join("\n");
-    const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, main.text, answerSoFar).catch((e: Error) => e), toneP]);
+    const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, main.text, answerSoFar).catch((e: Error) => e), toneP, termsP]);
     const r = await respond(tone);
     if (r.end) return { kind: "done", status: await finish(i, r.why) }; // even if the follow-up failed
     if (followup instanceof Error) throw followup;
@@ -182,7 +195,8 @@ export async function submitAnswer(
     return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
   }
   const nextMain = turn.mainIndex + 1;
-  const r = await respond(await toneP);
+  const [tone] = await Promise.all([toneP, termsP]);
+  const r = await respond(tone);
   if (r.end) return { kind: "done", status: await finish(i, r.why) }; // also after the last answer
   if (nextMain < i.numQuestions) {
     const t = await createTurn(i, turn.order + 1, "question", nextMain, i.plannedQuestions[nextMain], r.note);
@@ -191,7 +205,48 @@ export async function submitAnswer(
   return { kind: "done", status: await finish(i, "questions_done") };
 }
 
-export type AskResult = { kind: "say"; turn: ReturnType<typeof publicTurn> } | Exclude<SubmitResult, { kind: "empty" } | { kind: "ask" }>;
+/** Words the speech service should expect next (DECISIONS.md #66). Runs beside the follow-up, so it adds no wait, and never fails the interview. */
+async function updateTerms(ctx: AiCtx, i: Interview, question: string, answer: string, nextQuestion: string | null): Promise<void> {
+  const fresh = await expectedTerms(ctx, i.targetRole, question, answer, nextQuestion, i.languages ?? []);
+  if (fresh.length) await col.interviews().doc(i.id).update({ terms: mergeTerms(fresh, i.terms ?? []) }).catch(() => {});
+}
+
+export async function expectedTerms(ctx: AiCtx, targetRole: string | null, question: string, answer: string, nextQuestion: string | null, languages: string[]): Promise<string[]> {
+  try {
+    return await claudeJson(ctx, {
+      step: "terms",
+      promptVersion: PROMPT_VERSIONS.terms,
+      model: MODELS.fast,
+      ...termsPrompt(targetRole, question, answer, nextQuestion, languages),
+      maxTokens: 600,
+      timeoutMs: 6000,
+      reasoning: { effort: "low", thinking: "off" },
+      validate: (x) => cleanTerms((x as { terms?: unknown }).terms),
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** Languages to suggest for a role on Setup. Empty for most roles, and on any failure. */
+export async function suggestLanguages(ctx: AiCtx, targetRole: string): Promise<string[]> {
+  try {
+    return await claudeJson(ctx, {
+      step: "languages",
+      promptVersion: PROMPT_VERSIONS.languages,
+      model: MODELS.fast,
+      ...languagesPrompt(targetRole),
+      maxTokens: 300,
+      timeoutMs: 6000,
+      reasoning: { effort: "low", thinking: "off" },
+      validate: (x) => cleanLanguages((x as { languages?: unknown }).languages),
+    });
+  } catch {
+    return [];
+  }
+}
+
+export type AskResult = { kind: "say"; turn: ReturnType<typeof publicTurn> } | Extract<SubmitResult, { kind: "next" } | { kind: "done" }>;
 
 /**
  * The candidate asked something instead of answering (DECISIONS.md #58). "rephrase" and "time" get a short

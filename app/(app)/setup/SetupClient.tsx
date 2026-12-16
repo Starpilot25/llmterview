@@ -8,6 +8,7 @@ import { TextField } from "@/components/TextField";
 import { MIC_PREF_KEY } from "@/lib/settings";
 import { checkSupport, getMic, listMics, startLoudness, unlockAudio, VOICE_BASELINE_KEY, watchLevel, type MicError, type SupportResult } from "@/lib/client/audio";
 import { baselineFrom } from "@/lib/tone";
+import { LanguagePicker, useLanguages } from "./LanguagePicker";
 
 interface Cap {
   exempt: boolean;
@@ -147,6 +148,7 @@ export function SetupClient({ initialLength = "short", initialRole = "" }: { ini
     [deviceId],
   );
 
+  const langs = useLanguages(role);
   const capReached = !!cap && !cap.exempt && (cap.left ?? 0) <= 0;
   const micReady = mic.kind === "live" && mic.heard;
   const canStart = !!support?.ok && micReady && !!cap && !capReached && !starting;
@@ -167,7 +169,7 @@ export function SetupClient({ initialLength = "short", initialRole = "" }: { ini
     const r = await api<{ id: string }>("/api/interviews", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetRole: role, length, timezone: tz }),
+      body: JSON.stringify({ targetRole: role, length, timezone: tz, languages: langs.languages }),
     });
     if (r.ok) {
       stopLevel.current?.();
@@ -233,6 +235,7 @@ export function SetupClient({ initialLength = "short", initialRole = "" }: { ini
             autoComplete="organization-title"
             help="The questions will fit this role. Leave it empty for general questions."
           />
+          <LanguagePicker {...langs} />
           <div className="field">
             <label id="len-label">Length</label>
             <div className="segmented" role="group" aria-labelledby="len-label">

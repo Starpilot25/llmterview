@@ -21,8 +21,8 @@ const badAudio = (c: CallOutcome) => c.step === "transcription" && /^Deepgram (4
  */
 export function brokenByAi(calls: CallOutcome[]): boolean {
   const last = calls
-    // Live-transcript cost rows and safety-check notes aren't calls to an AI service
-    .filter((c) => NEEDED.includes(c.step) && !/live streaming|safety check/.test(c.model ?? ""))
+    // Cost rows, notes, and the extra transcription passes an answer can do without
+    .filter((c) => NEEDED.includes(c.step) && !/live streaming|safety check|filler words|language check/.test(c.model ?? ""))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .at(-1);
   return !!last?.error && !badAudio(last);

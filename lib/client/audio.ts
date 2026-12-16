@@ -1,4 +1,5 @@
 "use client";
+import { sttLanguageParams } from "../languages";
 // Browser audio: microphone, level meter, recording, live transcript and question playback.
 // Kept as module singletons so the unlocked AudioContext and microphone survive the client-side
 // navigation from Setup to the Interview screen (needed for autoplay on Safari).
@@ -259,7 +260,7 @@ export interface LiveCallbacks {
  * recording timeline doubles as "time to start" (first word) and "answer length" (to Done).
  * The live transcript is display-only; the saved transcript comes from re-transcribing the full recording.
  */
-export async function startRecording(s: MediaStream, liveToken: string | null, cb: LiveCallbacks): Promise<Recording> {
+export async function startRecording(s: MediaStream, live: { token: string; languages: string[]; terms: string[] } | null, cb: LiveCallbacks): Promise<Recording> {
   const c = audioContext();
   if (c.state !== "running") await c.resume().catch(() => {});
   const mime = pickMime();
@@ -276,25 +277,25 @@ export async function startRecording(s: MediaStream, liveToken: string | null, c
   let liveStart = 0;
   let liveEnd = 0;
   let finals = "";
-  if (liveToken) {
+  if (live) {
     try {
       if (!workletLoaded) {
         const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
         workletLoaded = c.audioWorklet.addModule(url);
       }
       await workletLoaded;
-      const q = new URLSearchParams({
-        model: "nova-3",
-        language: "en",
-        encoding: "linear16",
-        sample_rate: "16000",
-        channels: "1",
-        interim_results: "true",
-        filler_words: "true",
-        smart_format: "true",
-        punctuate: "true",
-      });
-      ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${q}`, ["bearer", liveToken]);
+      const q = new URLSearchParams([
+        ["model", "nova-3"],
+        ["encoding", "linear16"],
+        ["sample_rate", "16000"],
+        ["channels", "1"],
+        ["interim_results", "true"],
+        ["filler_words", "true"],
+        ["smart_format", "true"],
+        ["punctuate", "true"],
+        ...sttLanguageParams(live.languages, live.terms),
+      ]);
+      ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${q}`, ["bearer", live.token]);
       ws.binaryType = "arraybuffer";
       const pending: ArrayBuffer[] = [];
       ws.onopen = () => {

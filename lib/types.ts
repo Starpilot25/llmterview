@@ -5,7 +5,7 @@ export type Role = "user" | "team" | "instructor";
 export type Length = "short" | "standard";
 export type InterviewStatus = "in_progress" | "completed" | "ended_early" | "failed";
 export type TurnKind = "question" | "followup";
-export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone" | "rephrase";
+export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone" | "rephrase" | "languages" | "terms";
 
 export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
 export const FOLLOWUPS_PER_QUESTION = 1; // see DECISIONS.md #6
@@ -30,6 +30,7 @@ export interface Word {
   start: number; // seconds from start of the answer recording
   end: number;
   c?: number; // transcription confidence, 0-1
+  l?: string; // language code, when it isn't English
 }
 
 export interface Turn {
@@ -62,6 +63,7 @@ export interface Turn {
   simplerText?: string | null; // the question in simpler words, if the candidate asked what it means
   simplerAudioPath?: string | null;
   timeAudioPath?: string | null;
+  englishAudioPath?: string | null; // "please answer in English"
   asks?: ("rephrase" | "time")[] | null; // what the candidate asked about this question
   toneNote?: string | null; // what the interviewer said about the previous answer's tone, before this question
 }
@@ -72,6 +74,8 @@ export interface Interview {
   ownerEmail: string;
   ownerName: string;
   targetRole: string | null;
+  languages?: string[]; // besides English (DECISIONS.md #66)
+  terms?: string[]; // words the speech service should expect, updated after each answer
   length: Length;
   numQuestions: number;
   plannedQuestions: string[];
@@ -101,11 +105,13 @@ export interface TurnMeasures {
   fillerPerMin: number | null;
   fillerFlagged: boolean;
   fillerBreakdown: Record<string, number>;
+  otherLanguage?: boolean; // a good part of the answer wasn't in English, where fillers aren't counted
   answerLengthSec: number | null;
   lengthFlagged: boolean;
   lengthMaxSec: number; // flagged above this (2/3 of the answer's limit; 2:00 at the default 3:00)
   rambling: boolean;
   ramblingQuote: string | null;
+  ramblingQuoteEnglish?: string | null;
   ramblingReason: string | null;
   timeToStartSec: number | null;
   startFlagged: boolean;
@@ -116,6 +122,7 @@ export interface ReportAnswer {
   question: string;
   note: string;
   quote: string;
+  quoteEnglish?: string | null; // translation, when the quote isn't in English
   turns: TurnMeasures[];
 }
 

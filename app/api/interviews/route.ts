@@ -4,6 +4,7 @@ import { col } from "@/lib/server/firebase";
 import { capStatus, getInterview, newId } from "@/lib/server/data";
 import { prepareInterview, publicTurn } from "@/lib/server/flow";
 import { AiError } from "@/lib/server/ai";
+import { cleanLanguages } from "@/lib/languages";
 import { dayKey, isValidTimeZone } from "@/lib/time";
 import { QUESTIONS_FOR, type Interview, type Length } from "@/lib/types";
 
@@ -13,7 +14,7 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   try {
     const v = await apiViewer();
-    const body = (await req.json().catch(() => ({}))) as { targetRole?: unknown; length?: unknown; timezone?: unknown };
+    const body = (await req.json().catch(() => ({}))) as { targetRole?: unknown; length?: unknown; timezone?: unknown; languages?: unknown };
     const length: Length = body.length === "standard" ? "standard" : body.length === "short" ? "short" : (() => { throw new HttpError(400, "Pick Short or Standard."); })();
     const role = typeof body.targetRole === "string" ? cleanTargetRole(body.targetRole) : "";
     if (role.length > 80) throw new HttpError(400, "Keep the target role under 80 characters.");
@@ -27,6 +28,7 @@ export async function POST(req: Request) {
       ownerEmail: v.email,
       ownerName: v.name,
       targetRole: role || null,
+      languages: cleanLanguages(body.languages),
       length,
       numQuestions: QUESTIONS_FOR[length],
       plannedQuestions: [],

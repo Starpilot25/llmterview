@@ -2,6 +2,8 @@
 // they go to the model fenced in tags, the model is told they are data, and what comes back is
 // checked before anyone hears or sees it.
 
+import { NON_LATIN } from "./languages";
+
 /** Wraps untrusted text in a tag the text itself can't close or fake. */
 export function fence(tag: "candidate_answer" | "target_role", text: string): string {
   const clean = text
@@ -59,6 +61,7 @@ export function followupProblem(text: string): string | null {
   if (URL_RE.test(t)) return "link";
   if (META_RE.test(t)) return "talks about being an AI";
   if (NARRATION_RE.test(t)) return "narrates its instructions";
+  if (NON_LATIN.test(t)) return "not in English letters"; // the interviewer's voice can't read them
   return null;
 }
 

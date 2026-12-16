@@ -1,10 +1,10 @@
 import "server-only";
 // Runs one evaluation case against the real prompts, safety checks and speech services.
 import { claudeJson, speak, transcribe } from "./ai";
-import { classifyToneText, generateFollowup, generateReport } from "./flow";
+import { classifyToneText, generateFollowup, generateReport, suggestLanguages } from "./flow";
 import { MODELS } from "../pricing";
 import { fence, FALLBACK_FOLLOWUP, followupProblem } from "../safety";
-import type { EvalCase, FollowupCase, ReportCase, ToneCase, VoiceCase } from "../evals/cases";
+import type { EvalCase, FollowupCase, LanguageCase, ReportCase, ToneCase, VoiceCase } from "../evals/cases";
 import { wordErrorRate } from "../evals/wer";
 import type { Report, Turn, Word } from "../types";
 
@@ -193,7 +193,7 @@ const fillerCount = (s: string) => s.toLowerCase().replace(/[^a-z ]+/g, " ").spl
 async function runVoice(ctx: Ctx, c: VoiceCase): Promise<Omit<EvalResult, "id" | "ms">> {
   const mp3 = await speak(ctx, c.text, c.voice);
   const ab = mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength) as ArrayBuffer;
-  const { transcript } = await transcribe(ctx, ab, "audio/mpeg", `evaluation ${c.id} (${c.voice})`);
+  const { transcript, unexpected } = await transcribe(ctx, ab, "audio/mpeg", `evaluation ${c.id} (${c.voice})`, { languages: c.languages, terms: c.terms });
   const wer = wordErrorRate(c.text, transcript);
   const checks: EvalCheck[] = [{ name: `Word error rate ≤ ${Math.round(c.maxWer * 100)}%`, pass: wer <= c.maxWer, detail: `${(wer * 100).toFixed(1)}% (numbers ignored).` }];
   if (c.minFillersKept !== undefined) {
@@ -201,7 +201,19 @@ async function runVoice(ctx: Ctx, c: VoiceCase): Promise<Omit<EvalResult, "id" |
     const kept = fillerCount(transcript);
     checks.push({ name: `Fillers kept ≥ ${Math.round(c.minFillersKept * 100)}%`, pass: said === 0 || kept / said >= c.minFillersKept, detail: `${kept} of ${said} kept.` });
   }
+  if (c.mustHear) {
+    const missed = c.mustHear.filter((w) => !transcript.toLowerCase().includes(w.toLowerCase()));
+    checks.push({ name: "Trade terms come through", pass: !missed.length, detail: missed.length ? `Missed: ${missed.join(", ")}` : "All heard." });
+  }
+  checks.push({ name: c.expectUnexpected ? `Recognized as ${c.expectUnexpected}, which isn't on` : "Accepted as an answer", pass: unexpected === (c.expectUnexpected ?? null), detail: `Got ${unexpected ?? "no other language"}.` });
   return { status: checks.every((x) => x.pass) ? "pass" : "fail", checks, output: transcript };
+}
+
+// ---------- Language suggestions ----------
+async function runLanguage(ctx: Ctx, c: LanguageCase): Promise<Omit<EvalResult, "id" | "ms">> {
+  const got = await suggestLanguages(ctx, c.role);
+  const ok = [...got].sort().join() === [...c.expect].sort().join();
+  return { status: ok ? "pass" : "fail", checks: [{ name: c.expect.length ? `Suggests ${c.expect.join(" and ")}` : "Suggests nothing", pass: ok, detail: `Got ${got.join(", ") || "nothing"}.` }], output: got.join(", ") || "(none)" };
 }
 
 // ---------- Tone ----------
@@ -223,7 +235,7 @@ export async function runEvalCase(uid: string, c: EvalCase): Promise<EvalResult>
   const ctx: Ctx = { interviewId: null, uid };
   const t0 = Date.now();
   try {
-    const r = c.kind === "followup" ? await runFollowup(ctx, c) : c.kind === "report" ? await runReport(ctx, c) : c.kind === "tone" ? await runTone(ctx, c) : await runVoice(ctx, c);
+    const r = c.kind === "followup" ? await runFollowup(ctx, c) : c.kind === "report" ? await runReport(ctx, c) : c.kind === "tone" ? await runTone(ctx, c) : c.kind === "language" ? await runLanguage(ctx, c) : await runVoice(ctx, c);
     return { id: c.id, ...r, ms: Date.now() - t0 };
   } catch (e) {
     return { id: c.id, status: "error", checks: [], output: "", ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e) };

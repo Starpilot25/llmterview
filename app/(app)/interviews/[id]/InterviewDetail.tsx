@@ -1,4 +1,5 @@
 "use client";
+import { languageName } from "@/lib/languages";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -40,10 +41,14 @@ function TurnMeasuresView({ m, label }: { m: TurnMeasures; label: string }) {
         <MeasureCircle name="Time to start" value={m.timeToStartSec !== null ? `${Math.round(m.timeToStartSec)}s` : "—"} flagged={m.startFlagged} status={m.startFlagged ? "Flagged: over 10 s" : "OK"} />
       </div>
       {breakdown ? <p className="tiny muted">Fillers: {breakdown}</p> : null}
+      {m.otherLanguage ? <p className="tiny muted">Part of this answer wasn&apos;t in English. Filler words are counted in English only.</p> : null}
       {m.rambling ? (
         <div className="stack-sm">
           {m.ramblingReason ? <p className="small">{m.ramblingReason}</p> : null}
-          {m.ramblingQuote ? <blockquote className="quote small">&ldquo;{m.ramblingQuote}&rdquo;</blockquote> : null}
+          {m.ramblingQuote ? <blockquote className="quote small">
+              <span dir="auto" style={{ display: "block" }}>&ldquo;{m.ramblingQuote}&rdquo;</span>
+              {m.ramblingQuoteEnglish ? <span className="muted" style={{ display: "block" }}>In English: &ldquo;{m.ramblingQuoteEnglish}&rdquo;</span> : null}
+            </blockquote> : null}
         </div>
       ) : null}
     </div>
@@ -97,7 +102,10 @@ function ReportBody({ report }: { report: Report }) {
             <p>{a.note}</p>
             <div className="stack-sm">
               <span className="small muted">You said:</span>
-              <blockquote className="quote">&ldquo;{a.quote}&rdquo;</blockquote>
+              <blockquote className="quote">
+                <span dir="auto" style={{ display: "block" }}>&ldquo;{a.quote}&rdquo;</span>
+                {a.quoteEnglish ? <span className="muted small" style={{ display: "block", marginTop: 4 }}>In English: &ldquo;{a.quoteEnglish}&rdquo;</span> : null}
+              </blockquote>
             </div>
             {a.turns.map((m) => (
               <TurnMeasuresView key={m.turnId} m={m} label={m.kind === "question" ? "Your answer" : "Your answer to the follow-up"} />
@@ -347,7 +355,7 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
                   <span className="chip err" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.injectionSignals.join(", ")}>Possible prompt injection: {t.injectionSignals.join(", ")}</span>
                 ) : null}
               </span>
-              {t.answerTranscript ? <p className="tr-atext">{t.answerTranscript}</p> : <p className="muted small">{t.skipped ? "Skipped" : "Not answered"}</p>}
+              {t.answerTranscript ? <p className="tr-atext" dir="auto">{t.answerTranscript}</p> : <p className="muted small">{t.skipped ? "Skipped" : "Not answered"}</p>}
             </div>
           </div>
         </div>
@@ -481,7 +489,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
     else setSnack(r.error);
   };
 
-  const meta = [i.targetRole ?? "No role given", i.length === "short" ? "Short interview" : "Standard interview"];
+  const meta = [i.targetRole ?? "No role given", i.length === "short" ? "Short interview" : "Standard interview", ...(i.languages?.length ? [`English + ${i.languages.map(languageName).join(" + ")}`] : [])];
 
   return (
     <main className="page">

@@ -271,6 +271,11 @@ main.page.narrow { max-width: 720px; }
 
 /* ---------- Chips, badges ---------- */
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--r-xs); font-size: 13px; font-weight: 600; border: 1px solid var(--outline-variant); background: color-mix(in srgb, var(--glass-bg) 70%, transparent); white-space: nowrap; }
+.chip-x { border: 0; background: none; color: inherit; font: inherit; font-size: 18px; line-height: 1; min-width: 24px; min-height: 24px; margin-right: -8px; padding: 0; cursor: pointer; border-radius: var(--r-xs); }
+.chip-x:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.lang-label { font-size: 14px; font-weight: 600; color: var(--on-surface-variant); }
+.lang-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); max-height: 220px; overflow-y: auto; border: 1px solid var(--outline-variant); border-radius: var(--r-xs); padding: 6px; }
+.lang-list .btn { justify-content: flex-start; }
 .chip.ok { background: var(--success-container); color: #14572d; border-color: transparent; }
 @media (prefers-color-scheme: dark) { .chip.ok { color: var(--success); } }
 .chip.flag { background: var(--warning-container); color: var(--warning); border-color: transparent; }

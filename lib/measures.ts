@@ -127,7 +127,7 @@ export function normalizeForQuote(s: string) {
     .toLowerCase()
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[^a-z0-9' ]+/g, " ")
+    .replace(/[^\p{L}\p{M}\p{N}' ]+/gu, " ") // any alphabet, so Hebrew quotes are checked too
     .replace(/\s+/g, " ")
     .trim();
 }

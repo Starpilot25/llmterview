@@ -4,6 +4,7 @@ import { col } from "./firebase";
 import { addCost } from "./data";
 import { env } from "./env";
 import { anthropicCost, MODELS, sttCost, ttsCost } from "../pricing";
+import { addFillers, meanConfidence, sttLanguageParams, textOf, unexpectedLanguage } from "../languages";
 import type { AiStep, Word } from "../types";
 
 export class AiError extends Error {
@@ -121,22 +122,18 @@ async function fetchWithTimeout(url: string, init: RequestInit, ms: number) {
   return fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
 }
 
-/** Pre-recorded transcription with filler words kept and word timings (Deepgram Nova-3). */
-export async function transcribe(
-  ctx: Ctx,
-  audio: ArrayBuffer,
-  mime: string,
-  audioRef: string,
-): Promise<{ transcript: string; words: Word[]; durationSec: number | null }> {
+interface Heard {
+  transcript: string;
+  words: Word[];
+  durationSec: number | null;
+}
+
+/** One pre-recorded transcription with word timings (Deepgram Nova-3). `note` names an extra pass in the log. */
+async function listen(ctx: Ctx, audio: ArrayBuffer, mime: string, audioRef: string, languageParams: [string, string][], note = "pre-recorded"): Promise<Heard> {
   const t0 = Date.now();
-  const params = new URLSearchParams({
-    model: MODELS.stt,
-    language: "en",
-    filler_words: "true",
-    smart_format: "true",
-    punctuate: "true",
-  });
-  let out: string | null = null;
+  const params = new URLSearchParams([["model", MODELS.stt], ["filler_words", "true"], ["smart_format", "true"], ["punctuate", "true"], ...languageParams]);
+  const cost = (sec: number) => sttCost(sec, false, { multilingual: params.get("language") === "multi", terms: params.has("keyterm") });
+  const log = { ...ctx, step: "transcription" as const, promptVersion: null, model: `${MODELS.stt} (${note})`, input: `${audioRef} [${languageParams.map(([k, v]) => `${k}=${v}`).join("&")}]` };
   let durationSec: number | null = null;
   try {
     const res = await fetchWithTimeout(
@@ -151,20 +148,59 @@ export async function transcribe(
     if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const j = (await res.json()) as {
       metadata?: { duration?: number };
-      results?: { channels?: { alternatives?: { transcript?: string; words?: { word: string; punctuated_word?: string; start: number; end: number; confidence?: number }[] }[] }[] };
+      results?: { channels?: { alternatives?: { transcript?: string; words?: { word: string; punctuated_word?: string; start: number; end: number; confidence?: number; language?: string }[] }[] }[] };
     };
     durationSec = j.metadata?.duration ?? null;
     const alt = j.results?.channels?.[0]?.alternatives?.[0];
     const transcript = (alt?.transcript ?? "").trim();
-    const words: Word[] = (alt?.words ?? []).map((w) => ({ w: w.punctuated_word ?? w.word, start: w.start, end: w.end, ...(typeof w.confidence === "number" ? { c: Math.round(w.confidence * 100) / 100 } : {}) }));
-    out = transcript;
-    await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (pre-recorded)`, input: audioRef, output: transcript, responseMs: Date.now() - t0, costUsd: sttCost(durationSec ?? 0), error: null });
+    const words: Word[] = (alt?.words ?? []).map((w) => ({
+      w: w.punctuated_word ?? w.word,
+      start: w.start,
+      end: w.end,
+      ...(typeof w.confidence === "number" ? { c: Math.round(w.confidence * 100) / 100 } : {}),
+      ...(w.language && !w.language.startsWith("en") ? { l: w.language } : {}),
+    }));
+    await logAiCall({ ...log, output: transcript, responseMs: Date.now() - t0, costUsd: cost(durationSec ?? 0), error: null });
     return { transcript, words, durationSec };
   } catch (e) {
     const msg = describeError(e);
-    await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (pre-recorded)`, input: audioRef, output: out, responseMs: Date.now() - t0, costUsd: sttCost(durationSec ?? 0), error: msg });
+    await logAiCall({ ...log, output: null, responseMs: Date.now() - t0, costUsd: cost(durationSec ?? 0), error: msg });
     throw new AiError(msg, "transcription");
   }
+}
+
+/** Below this, English words may really be another language. */
+const SURE_ENGLISH = 0.75;
+
+/**
+ * Transcribes an answer, with filler words kept (DECISIONS.md #66).
+ * English only: one pass with the expected words. If nothing or very little was understood, a second pass
+ * checks whether the answer was in another language, since English mode hears Hebrew as silence.
+ * Other languages on: a multilingual pass for the words, plus an English pass for "um" and "uh".
+ * `unexpected` is set when the answer is in a language that isn't turned on.
+ */
+export async function transcribe(
+  ctx: Ctx,
+  audio: ArrayBuffer,
+  mime: string,
+  audioRef: string,
+  opts: { languages?: string[]; terms?: string[] } = {},
+): Promise<Heard & { unexpected: string | null }> {
+  const languages = opts.languages ?? [];
+  const terms = opts.terms ?? [];
+  if (languages.length) {
+    const [main, english] = await Promise.all([
+      listen(ctx, audio, mime, audioRef, sttLanguageParams(languages, terms)),
+      listen(ctx, audio, mime, audioRef, [["language", "en"]], "filler words").catch(() => null), // only the filler count suffers
+    ]);
+    const words = addFillers(main.words, english?.words ?? []);
+    return { ...main, words, transcript: textOf(words, main.transcript, words.length !== main.words.length), unexpected: unexpectedLanguage(main.words, languages) };
+  }
+  const english = await listen(ctx, audio, mime, audioRef, sttLanguageParams([], terms));
+  if (english.words.length && meanConfidence(english.words) >= SURE_ENGLISH) return { ...english, unexpected: null };
+  const any = await listen(ctx, audio, mime, audioRef, [["language", "multi"]], "language check").catch(() => null);
+  const unexpected = any ? unexpectedLanguage(any.words, []) : null;
+  return any && unexpected ? { ...any, unexpected } : { ...english, unexpected: null };
 }
 
 /** Text to speech (Deepgram Aura-2). Returns MP3 bytes. */

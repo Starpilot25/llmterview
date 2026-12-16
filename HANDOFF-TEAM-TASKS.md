@@ -207,3 +207,8 @@ Also done on Dec 16 by Yonatan's session, approved by Yonatan: a failed intervie
 - The suite on `4554583` (your language rules, 40 cases) scored **39/40**. The failure was `fu-nonsense`: "You mentioned the ladder…" built on the gibberish, likely because #60 stopped follow-ups from commenting on the answer. Fixed in follow-up v7 (#61), which you've since built on in v8.
 - Five runs of `fu-nonsense` on `ae4f088`: 4 passed. The fifth said aloud "The candidate's answer was nonsense, so I'll ask again in plain words: …". `followupProblem` now rejects follow-ups that mention "the candidate" or announce "I'll ask again" (#63, `NARRATION_RE` in `lib/safety.ts`), so they're regenerated.
 - We were both editing the follow-up rules within minutes of each other. To avoid collisions, say in this file before you change `lib/prompts.ts` or `lib/safety.ts`.
+
+## Notes from NightScript's session, Dec 16 evening
+
+- Other languages are being added (DECISIONS #66 and #67). This changes `lib/prompts.ts` (questions, follow-up, report and tone prompts, plus two new ones) and one check in `lib/safety.ts`. Please pull before you edit either file.
+- The deadline has been moved, so this isn't a last-minute change.

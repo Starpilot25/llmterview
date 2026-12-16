@@ -8,6 +8,7 @@ import { summarizeLoudness } from "@/lib/tone";
 import { formatDuration } from "@/lib/measures";
 import { ANSWER_MAX_SEC } from "@/lib/types";
 import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
+import { languageName } from "@/lib/languages";
 import { askKind, REPEAT_WINDOW_SEC, type AskKind } from "@/lib/repeat";
 
 const WARN_BEFORE_SEC = 30;
@@ -23,21 +24,25 @@ interface PTurn {
   simplerText?: string | null;
 }
 
-/** What the interviewer says aloud for a turn: the question, a simpler wording of it, or the time limit. */
-type Clip = "question" | "simpler" | "time";
+/** What the interviewer says aloud for a turn: the question, a simpler wording of it, the time limit, or a request for English. */
+type Clip = "question" | "simpler" | "time" | "english";
 
 type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
 
 type AskRes = { kind: "say"; turn: PTurn } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
-type SubmitRes = { kind: "empty" } | { kind: "ask"; ask: AskKind } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
+type SubmitRes = { kind: "empty" } | { kind: "language"; code: string; name: string; canAdd: boolean } | { kind: "ask"; ask: AskKind } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
 
-export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
+export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; languages: string[]; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
   const { interviewId: id, numQuestions } = props;
   const settings = props.settings ?? DEFAULT_SETTINGS;
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("loading");
   const [turn, setTurn] = useState<PTurn | null>(props.initialTurn);
   const [notice, setNotice] = useState<{ kind: "warn" | "error" | "info"; text: string } | null>(null);
+  const [languages, setLanguages] = useState(props.languages);
+  // Offered after an answer in a language that isn't on
+  const [offer, setOffer] = useState<{ code: string; name: string } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [finalText, setFinalText] = useState("");
   const [interim, setInterim] = useState("");
@@ -178,9 +183,9 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
     limitRef.current = ANSWER_MAX_SEC;
     extensions.current = 0;
     setLimit(ANSWER_MAX_SEC);
-    const tok = await api<{ token: string }>(`/api/interviews/${id}/live-token`, { method: "POST" });
+    const tok = await api<{ token: string; languages: string[]; terms: string[] }>(`/api/interviews/${id}/live-token`, { method: "POST" });
     try {
-      rec.current = await startRecording(mic, tok.ok ? tok.data.token : null, {
+      rec.current = await startRecording(mic, tok.ok ? tok.data : null, {
         onTranscript: (f, i) => {
           setFinalText(f);
           setInterim(i);
@@ -290,6 +295,14 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         await listen();
         return;
       }
+      if (res.kind === "language") {
+        // A whole answer in a language that isn't on. Not held against anyone: ask for English, or offer to turn it on.
+        setOffer(res.canAdd ? { code: res.code, name: res.name } : null);
+        setNotice({ kind: "info", text: `That sounded like ${res.name}, which isn't on for this interview. Please answer again in English.` });
+        await speak(turnRef.current ?? turn, "english");
+        return;
+      }
+      setOffer(null);
       if (res.kind === "ask") {
         // The whole answer was a request, not an answer
         if (res.ask !== "repeat") askRef.current(res.ask);
@@ -369,6 +382,24 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   useEffect(() => {
     askRef.current = (k) => void askQuestion(k);
   }, [askQuestion]);
+
+  const turnOnLanguage = async () => {
+    if (!offer || adding) return;
+    setAdding(true);
+    const r = await api<{ languages: string[] }>(`/api/interviews/${id}/languages`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ add: offer.code }) });
+    setAdding(false);
+    if (finished.current) return;
+    if (!r.ok) return setNotice({ kind: "warn", text: r.error });
+    setLanguages(r.data.languages);
+    setOffer(null);
+    setNotice({ kind: "info", text: `${offer.name} is on. Give your answer again in ${offer.name}, English or both. The interviewer keeps speaking English.` });
+    // Already recording: start over so the live transcript understands the new language too
+    if (rec.current && !busy.current) {
+      rec.current.cancel();
+      rec.current = null;
+      await listen();
+    }
+  };
 
   // Start (or resume after the gate)
   const begin = useCallback(async () => {
@@ -529,6 +560,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           </span>
         </div>
         {props.targetRole ? <span className="chip">{props.targetRole}</span> : null}
+        {languages.length ? <span className="chip">English + {languages.map(languageName).join(" + ")}</span> : null}
         <span className="spacer" />
         <button className="btn btn-danger-text btn-sm" onClick={() => setConfirmEnd(true)} disabled={phase === "processing" || phase === "ending" || phase === "loading"}>
           End interview
@@ -590,7 +622,18 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           </p>
         </section>
 
-        {notice ? <Banner kind={notice.kind}>{notice.text}</Banner> : null}
+        {notice ? (
+          <Banner kind={notice.kind}>
+            <div className="row" style={{ gap: 10 }}>
+              <span>{notice.text}</span>
+              {offer && (phase === "speaking" || phase === "listening") ? (
+                <button type="button" className="btn btn-filled btn-sm" onClick={turnOnLanguage} disabled={adding}>
+                  Turn on {offer.name} for this interview
+                </button>
+              ) : null}
+            </div>
+          </Banner>
+        ) : null}
         {warn ? (
           <Banner kind="warn">
             <div className="row" style={{ gap: 10 }}>
@@ -616,7 +659,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             </button>
           </div>
           {!hideTranscript ? (
-            <div className="transcript-box" ref={transcriptRef}>
+            <div className="transcript-box" ref={transcriptRef} dir="auto">
               {phase === "listening" || finalText || interim ? (
                 finalText || interim ? (
                   <>

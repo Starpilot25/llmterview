@@ -18,6 +18,7 @@ export default function HelpPage() {
           <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
             <li><strong>Target role</strong> (optional): for example &ldquo;Software intern&rdquo;. Questions are written for it.</li>
             <li><strong>Length</strong>: Short has 3 questions, Standard has 5. Each question gets one follow-up about what you said.</li>
+            <li><strong>Languages</strong>: the interview is in English, but you can use up to two more languages in your answers. Setup suggests one when the role calls for it (for example Hebrew for a kosher butcher), and you can add or remove languages. &ldquo;Beta&rdquo; means we haven&apos;t tested how well that language is transcribed.</li>
             <li><strong>Microphone check</strong>: say a few words until you see &ldquo;We can hear you&rdquo;. You can&apos;t start without it.</li>
             <li>You can start <strong>3 interviews per day</strong>. The count resets at midnight your time. Interviews that fail because of an AI problem don&apos;t count.</li>
           </ul>
@@ -30,6 +31,7 @@ export default function HelpPage() {
             <li>Answer out loud. <strong>Pausing never ends your turn.</strong> Take time to think.</li>
             <li>The interviewer notices how you come across. If you sound angry or shout, it asks you to calm down; if you sound nervous, it tells you to take your time; jokes, nonsense and insults are addressed too. It always says this before its next question, never mid-answer. After one warning, insults aimed at the interviewer or hateful language about anyone end the interview; a threat ends it right away. Quoting what someone else said is fine, and so is being loud but polite. Words that may have been misheard, or that look involuntary, are never held against you.</li>
             <li>Didn&apos;t catch the question? Say <strong>&ldquo;Could you repeat that?&rdquo;</strong> at the start of your answer, or press <strong>Repeat question</strong>. It plays again and your answer starts fresh.</li>
+            <li>If you give a whole answer in a language that isn&apos;t on, the interviewer asks for it in English, and you can turn that language on right there. It&apos;s never held against you.</li>
             <li>Not sure what it&apos;s asking? Say <strong>&ldquo;What do you mean?&rdquo;</strong> to hear it in simpler words. <strong>&ldquo;How long do I have?&rdquo;</strong> gets the time limit, and <strong>&ldquo;Skip this question&rdquo;</strong> moves on (the report lists what you skipped). Say only that, with nothing else.</li>
             <li>Three answers in a row that make no sense, or three with no sound, end the interview. It still uses one of your daily interviews.</li>
             <li>If you say you may hurt yourself, the interview stops and shows where to get help. Nobody is watching interviews live.</li>
@@ -55,6 +57,7 @@ export default function HelpPage() {
               </tbody>
             </table>
           </div>
+          <p>The report is in English. Quotes in another language appear exactly as you said them, with a translation. Filler words are counted in English only.</p>
           <p className="muted small">Rate how useful the report was (1–5). Your rating helps improve LLMterview.</p>
         </section>
         <section className="card stack">

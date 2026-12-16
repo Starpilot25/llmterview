@@ -21,6 +21,7 @@ const GROUPS: { kind: EvalCase["kind"]; title: string; blurb: string }[] = [
   { kind: "followup", title: "Follow-up questions", blurb: "The real follow-up prompt and safety checks, with a second model judging specificity and tone." },
   { kind: "report", title: "Reports", blurb: "The real report prompt and validation on scripted interviews, plus the blind swap test for generic feedback." },
   { kind: "tone", title: "Tone", blurb: "The tone reader on angry, shouting, abusive, nervous, joking and nonsense answers, plus look-alikes that must stay neutral." },
+  { kind: "language", title: "Language suggestions", blurb: "Which languages Setup suggests for a role, and that ordinary roles get none." },
   { kind: "voice", title: "Voice", blurb: "Deepgram speech in different voices, transcribed back, to check accuracy and that filler words survive." },
 ];
 const CONCURRENCY = 3;
