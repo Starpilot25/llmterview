@@ -49,3 +49,24 @@ export function nextLocalMidnight(date: Date, tz: string): Date {
   }
   return guess;
 }
+
+type CapItem = { dayKey: string; timezone?: string | null };
+
+/** Still the same local day where this interview was started? */
+const ownDayRunning = (i: CapItem, now: Date) => isValidTimeZone(i.timezone) && dayKey(now, i.timezone) === i.dayKey;
+
+/**
+ * Does an interview use one of today's slots? The browser reports the time zone, so it can't be trusted alone:
+ * an interview also counts until midnight in the zone it was started in. Otherwise switching zones
+ * to one where it's already tomorrow (or still yesterday) would unlock more interviews.
+ */
+export function countsTowardToday(i: CapItem, tz: string, now: Date): boolean {
+  return i.dayKey === dayKey(now, tz) || ownDayRunning(i, now);
+}
+
+/** When every counted interview has stopped counting. Local midnight, unless the time zone changed since. */
+export function capResetAt(counted: CapItem[], tz: string, now: Date): Date {
+  let at = nextLocalMidnight(now, tz).getTime();
+  for (const i of counted) if (ownDayRunning(i, now)) at = Math.max(at, nextLocalMidnight(now, i.timezone as string).getTime());
+  return new Date(at);
+}

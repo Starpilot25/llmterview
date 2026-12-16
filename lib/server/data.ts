@@ -4,7 +4,7 @@ import { col } from "./firebase";
 import { HttpError, type Viewer } from "./auth";
 import type { AiCallLog, Interview, Rating, Report, Turn } from "../types";
 import { DAILY_CAP } from "../types";
-import { dayKey, nextLocalMidnight } from "../time";
+import { capResetAt, countsTowardToday } from "../time";
 
 // An interview with no activity for this long is treated as abandoned (connection lost / tab closed).
 // Clients send a heartbeat every 30 s, so 2 minutes means several were missed. (DECISIONS.md #10)
@@ -91,8 +91,8 @@ export async function listOwnInterviews(uid: string): Promise<Interview[]> {
 
 /** Daily cap (spec A3). Failed interviews don't count; ended-early and deleted ones do (DECISIONS.md #5, #11). */
 export function capStatus(viewer: Viewer, interviews: Interview[], tz: string, now = new Date()) {
-  const today = dayKey(now, tz);
-  const used = interviews.filter((i) => i.dayKey === today && i.status !== "failed").length;
+  const counted = interviews.filter((i) => i.status !== "failed" && countsTowardToday(i, tz, now));
+  const used = counted.length;
   const exempt = viewer.isStaff;
   const left = exempt ? Infinity : Math.max(0, DAILY_CAP - used);
   return {
@@ -100,7 +100,7 @@ export function capStatus(viewer: Viewer, interviews: Interview[], tz: string, n
     used,
     left,
     cap: DAILY_CAP,
-    resetsAt: nextLocalMidnight(now, tz).toISOString(),
+    resetsAt: capResetAt(counted, tz, now).toISOString(),
   };
 }
 

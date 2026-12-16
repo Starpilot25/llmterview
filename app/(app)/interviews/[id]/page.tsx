@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireViewer } from "@/lib/server/auth";
 import { getAiCalls, getRating, getReport, getTurns, loadVisibleInterview } from "@/lib/server/data";
+import { turnForViewer } from "@/lib/turnPrivacy";
 import { InterviewDetail } from "./InterviewDetail";
 
 export const metadata = { title: "Feedback report" };
@@ -22,7 +23,7 @@ export default async function InterviewDetailPage({ params }: { params: Promise<
   return (
     <InterviewDetail
       interview={i}
-      turns={turns.map(({ answerWords: _w, ...t }) => t)}
+      turns={turns.map((t) => turnForViewer(t, v.isStaff))}
       report={report}
       rating={rating}
       aiCalls={aiCalls}

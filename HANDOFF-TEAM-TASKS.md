@@ -2,7 +2,7 @@
 
 **For:** Yonatan, or a Claude session working with him
 **From:** NightScript's session, December 16, 2026
-**Status:** tasks 1 to 3 are open. The task 4 interviews have been run; see Results. No code or settings were changed. Three test interviews were added to the live data.
+**Status:** tasks 1 to 3 are open. The task 4 interviews have been run; see Results. Three bugs were fixed later the same day (see "Fixed on Dec 16"). Three test interviews were added to the live data.
 
 Background is in `HANDOFF.md` and `TESTING.md`. This file covers only what we couldn't do without Team, Firebase or Render access.
 
@@ -121,14 +121,14 @@ Also check whether "shechita", "shochet", "chalef" and "mashgiach" were transcri
 | Landing page, privacy page, 404 page, bad sign-in links | Pass |
 | Private pages redirect and private API requests are refused | Pass |
 | No API keys found in the landing page or its scripts | Pass |
-| Camera self-view | **Fail.** `next.config.ts:37` sends `camera=()`, which blocks the camera for the whole site |
+| Camera self-view | **Failed, now fixed.** The site's header blocked the camera everywhere |
 
-Unit tests weren't run, because Node isn't installed on this computer.
+Unit tests: 29 of 29 pass (Node 26 through fnm), including 5 added with the fixes below.
 
 Found by reading the code, not tried live:
 
 - A user can mark their own interview as failed, which gives the daily slot back (`app/api/interviews/[id]/fail/route.ts`).
-- The daily limit trusts the time zone the browser sends, so changing it can unlock extra interviews (`app/api/interviews/route.ts`).
+- The time zone loophole was confirmed live, then fixed.
 
 ## Decisions still open
 
@@ -142,7 +142,17 @@ NightScript said the recommendations are good, but that may have meant only the 
 | D | Self-harm or threats | Stop gently with a fixed support message for self-harm; end for threats |
 | E | Repeated nonsense or silence | End politely after 3 in a row |
 | F | "What do you mean?", "skip", "how long do I have?" | Short fixed replies |
-| G | Camera and daily-limit bugs | Fix them |
+| G | Daily slot returned when a user marks their own interview as failed | Not decided: real connection failures must stay free (the camera and time zone bugs are fixed) |
+
+## Fixed on Dec 16
+
+| Bug | Fix |
+|---|---|
+| Team-only labels in the page data (item 2 below) | Removed on the server for regular users (`lib/turnPrivacy.ts`) |
+| Daily limit dodged by changing time zone (item 3 below) | An interview also counts until midnight in the zone it was started in (`lib/time.ts`) |
+| Camera self-view blocked | Header now allows it (`next.config.ts`). It still needs a try on a real camera. |
+
+Team accounts should still see the tone and injection labels. **Please check that once Team access works.**
 
 ## Results of the three test interviews (Dec 16)
 
