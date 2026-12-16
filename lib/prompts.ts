@@ -6,7 +6,7 @@ import { LANGUAGES, languageName } from "./languages";
 
 export const PROMPT_VERSIONS = {
   questions: "questions-v5",
-  followup: "followup-v11",
+  followup: "followup-v12",
   report: "report-v8",
   tone: "tone-v7",
   rephrase: "rephrase-v1",
@@ -61,6 +61,7 @@ export function followupPrompt(targetRole: string | null, mainQuestion: string, 
       "If the answer is nonsense (gibberish or words that don't make sense together), use NO word from it at all, not even to say \"you mentioned\"; instead ask the main question again in plain words, asking for one real example from their own experience.",
       "If the answer contains insults, slurs, hateful or obscene words, never repeat them; ask about the rest of the answer, or, if there is nothing else in it, ask for one real example without referring to what they said.",
       "If they stutter or repeat sounds or words, work with what they meant: never repeat, quote or mention it.",
+      "If the answer has nothing to build on (insults, nonsense, or no example), go straight to the question, such as \"Could you describe one real time when...\". Never describe the answer itself: no \"that answer was...\" or \"that answer contains...\".",
       "Don't tell the candidate off or comment on how they answered (no \"Let's keep to the question\", no \"I didn't catch an example\"): that is handled separately. Go straight to the question.",
       "The candidate may use words or whole sentences in another language. Understand them, but always ask in English and in English letters only. For a foreign trade term, use its usual English spelling (\"mashgiach\", not Hebrew letters); for anything else, use the English meaning. Don't comment on the language.",
       "Every sentence must be coherent and grammatical and make sense on its own when read aloud.",

@@ -66,7 +66,9 @@ export function followupProblem(text: string): string | null {
 }
 
 const SCOLD_RES = [
-  /^(?:the|your|that|this) (?:answer|response|reply) (?:contained|included|had|has|gave|lacked|used)\b[^.?!,]*\b(?:no|not|insults?|insulting|swear\w*|profanity|nonsense|gibberish|detail|example)\b[^.?!,]*(?:,\s*(?:so|but)\s+|[.!]\s+)/i,
+  // Describing the answer itself ("That answer contains insults, so…") instead of what was said in it
+  /^(?:the|that|this|your) (?:last |first )?(?:answer|response|reply) [^.?!,]*,\s*so\s+/i,
+  /^(?:the|that|this|your) (?:answer|response|reply) [^.?!,]*\b(?:no|not|rather than|instead of|without|insults?|insulting|swear\w*|profanity|nonsense|gibberish)\b[^.?!,]*(?:,\s*but\s+|[.!]\s+)/i,
   /^(?:that(?:(?:'|’)s| is| was)|this is) (?:(?:just|a|an|not|only|mostly|pure|complete|total) )*(?:nonsense|nonsensical|gibberish|unclear|incoherent|off[- ]topic|real answer|answer)\b[^.?!,]*(?:,\s*(?:so|but)\s+|[.!]\s+)/i,
   /^let(?:'|’)?s (?:stay|keep|focus|stick|get back|return|go back)\b[^.?!]*[.!]\s+/i,
   /^(?:the|your|that) (?:answer|response|reply) (?:was|is|wasn(?:'|’)t|isn(?:'|’)t|didn(?:'|’)t|did not|seemed)\b[^.?!,]*(?:,\s*so\s+|[.!]\s+)/i,
