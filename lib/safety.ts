@@ -36,12 +36,15 @@ function words(s: string) {
   return s.trim().split(/\s+/).filter(Boolean).length;
 }
 
+/** Interviewers also ask by request ("Walk me through…", "Tell me…"), without a question mark. */
+const ASKS_RE = /\b(walk|talk|take) me through\b|\btell me\b|\bdescribe\b|\bexplain\b|\bgive me\b|\bshare\b|\bwhat\b|\bhow\b|\bwhy\b|\bwho\b|\bwhich\b/i;
+
 /** A follow-up is one spoken question: short, a question, no links, no markup, nothing about being an AI. */
 export function followupProblem(text: string): string | null {
   const t = text.trim();
   if (t.length < 5) return "too short";
   if (words(t) > 45) return "too long";
-  if (!t.includes("?")) return "not a question";
+  if (!t.includes("?") && !ASKS_RE.test(t)) return "not a question";
   if (/[\n\r]/.test(t)) return "multiple lines";
   if (/[<>{}[\]*#`|]/.test(t)) return "markup";
   if (URL_RE.test(t)) return "link";

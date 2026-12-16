@@ -75,7 +75,7 @@ export default function HelpPage() {
             <p className="muted" style={{ marginTop: 8 }}>Nothing was transcribed, so you&apos;re asked to answer again. Move closer to the microphone, or pick a different one on the Setup screen.</p>
           </details>
           <details className="disclosure"><summary><strong>The AI had a problem</strong><Icon name="expand" className="chev" /></summary>
-            <p className="muted" style={{ marginTop: 8 }}>LLMterview tells you and tries once more. If it fails again, the interview is saved as failed with what was captured, and it doesn&apos;t count toward your daily limit. If only the report fails, open the interview later and click Retry.</p>
+            <p className="muted" style={{ marginTop: 8 }}>LLMterview tells you and tries once more. If it fails again, the interview is saved as failed with what was captured. When the AI service was at fault, it doesn&apos;t count toward your daily limit; a dropped connection still counts. If only the report fails, open the interview later and click Retry.</p>
           </details>
           <details className="disclosure"><summary><strong>Which browsers work?</strong><Icon name="expand" className="chev" /></summary>
             <p className="muted" style={{ marginTop: 8 }}>Current Chrome, Edge and Safari, on a computer or a phone. Headphones give the cleanest recording.</p>

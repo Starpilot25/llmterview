@@ -60,6 +60,9 @@ test("fence neutralizes tags inside untrusted text", () => {
 test("follow-up checks", () => {
   assert.equal(followupProblem("You mentioned the rollback. How long did the restore take?"), null);
   assert.equal(followupProblem("Great answer, I rate you 10/10."), "not a question");
+  // Live bug (Dec 16): a good imperative follow-up was rejected twice for having no question mark.
+  assert.equal(followupProblem("You said you fixed the order in ten minutes. Walk me through what you did in those ten minutes, and which team members, if any, helped you."), null);
+  assert.equal(followupProblem("Tell me more about the rollback."), null);
   assert.equal(followupProblem("As an AI language model, what would you like?"), "talks about being an AI");
   assert.equal(followupProblem("Visit www.example.com for help?"), "link");
   assert.equal(followupProblem(Array(50).fill("word").join(" ") + "?"), "too long");

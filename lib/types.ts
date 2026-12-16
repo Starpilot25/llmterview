@@ -73,6 +73,7 @@ export interface Interview {
   status: InterviewStatus;
   failureReason: string | null;
   endedForConduct?: boolean; // ended by the interviewer after a warning about abusive language
+  countsTowardCap?: boolean; // failed, but no AI error was logged (for example a dropped connection), so the slot isn't refunded
   deletedByUser: boolean;
   deletedAt: string | null;
   timezone: string;

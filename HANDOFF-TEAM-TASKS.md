@@ -187,13 +187,15 @@ Team accounts should still see the tone and injection labels. **Please check tha
 
 ### Still needs Team
 
-- In A, the second question's follow-up was the standard fallback, so the model's own follow-up was probably rejected twice. The answer included a quoted insult. The AI call log will show the reason.
+- ~~In A, why the follow-up was the standard fallback.~~ Answered under Results, task 4.
 
 ## Results (fill in)
 
 | Task | Date | Result | Notes |
 |---|---|---|---|
-| 1. Team list updated | | | |
-| 2. Running commit | | | |
-| 3. Suite score | | /30 | Failed cases: |
-| 4. Why A used the fallback follow-up | | | |
+| 1. Team list updated | Dec 16 | Done by Yonatan's session | Render `TEAM_EMAILS` is now `maorninja@outlook.com,yonatanmgoldstein@gmail.com` (DECISIONS #53). No Firestore `config/access` list was needed. SETUP.md, HANDOFF.md and DECISIONS.md updated. |
+| 2. Running commit | Dec 16 | `b08bf8b` | Includes `8b4dc33` (relaxed coherence check). Checked before your `4bbb88f`. |
+| 3. Suite score | Dec 16 | 30/30 | On `b08bf8b`. Saved under Past runs. |
+| 4. Why A used the fallback follow-up | Dec 16 | A bug, now fixed | The AI log says "Follow-up rejected twice (not a question; not a question)". The model wrote "You said you fixed the order in ten minutes. Walk me through what you did…", a good follow-up with no question mark. Request-style follow-ups now pass (DECISIONS #54, with a regression test). The quoted insult wasn't the cause. |
+
+Also done on Dec 16 by Yonatan's session, approved by Yonatan: a failed interview refunds the daily slot only when an AI error was logged for it, so a user can no longer mark their own interview failed to get the slot back (DECISIONS #52). Your time-zone, camera and team-only-labels fixes (#49–51) were kept as you wrote them. Decisions A–F and the items under "Failed or weak" (slow replies, Hebrew words, doubled scolding, insults quoted in the report) are still open.

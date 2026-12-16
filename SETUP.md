@@ -89,7 +89,7 @@ Use the **same Google Cloud project** Firebase created: <https://console.cloud.g
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 3 |
    | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_STORAGE_BUCKET` | from step 2 |
    | `DEEPGRAM_API_KEY`, `ANTHROPIC_API_KEY` | from step 4 |
-   | `TEAM_EMAILS` | `email@nightscri.pt,yonatanmgoldstein@gmail.com` |
+   | `TEAM_EMAILS` | `maorninja@outlook.com,yonatanmgoldstein@gmail.com` |
    | `INSTRUCTOR_EMAILS` | the instructor's Google email, if known |
 
    Render sets `PORT` itself. Paste `FIREBASE_PRIVATE_KEY` exactly as it appears in the JSON file, `\n` sequences included.

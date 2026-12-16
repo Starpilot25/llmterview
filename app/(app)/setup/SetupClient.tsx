@@ -152,9 +152,10 @@ export function SetupClient({ initialLength = "short", initialRole = "" }: { ini
   const canStart = !!support?.ok && micReady && !!cap && !capReached && !starting;
 
   const failStart = async (id: string) => {
-    await api(`/api/interviews/${id}/fail`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "AI timeout or error while preparing questions" }) });
+    const f = await api<{ refunded: boolean }>(`/api/interviews/${id}/fail`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "AI timeout or error while preparing questions" }) });
+    const refunded = f.ok ? f.data.refunded : false;
     setStarting(null);
-    setStartErr("The interviewer still couldn't prepare your questions, so this attempt was saved as failed. It doesn't count toward your daily limit. Please try again in a minute.");
+    setStartErr(`The interviewer still couldn't prepare your questions, so this attempt was saved as failed. ${refunded ? "It doesn't count toward your daily limit." : "It couldn't be confirmed as an AI failure, so it counts toward your daily limit."} Please try again in a minute.`);
     loadCap();
   };
 

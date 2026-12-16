@@ -89,9 +89,10 @@ export async function listOwnInterviews(uid: string): Promise<Interview[]> {
   return settled.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
-/** Daily cap (spec A3). Failed interviews don't count; ended-early and deleted ones do (DECISIONS.md #5, #11). */
+/** Daily cap (spec A3). Failed interviews don't count unless the failure wasn't the AI's; ended-early and deleted ones do (DECISIONS.md #5, #11). */
 export function capStatus(viewer: Viewer, interviews: Interview[], tz: string, now = new Date()) {
-  const counted = interviews.filter((i) => i.status !== "failed" && countsTowardToday(i, tz, now));
+  // A failed interview counts only when no AI error was logged for it (DECISIONS.md #52).
+  const counted = interviews.filter((i) => (i.status !== "failed" || i.countsTowardCap) && countsTowardToday(i, tz, now));
   const used = counted.length;
   const exempt = viewer.isStaff;
   const left = exempt ? Infinity : Math.max(0, DAILY_CAP - used);

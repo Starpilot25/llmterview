@@ -9,7 +9,7 @@ This is for a new Claude session continuing this project. Read it first, then `R
 - **Live:** https://llmterview.onrender.com
 - **Repo:** GitHub `Starpilot25/llmterview` (private), branch `main`. Render auto-deploys every push.
 - **Owner's folder:** `C:\Users\yonat\OneDrive\Documents\LLMterview` (Windows, OneDrive). Every repo change has been mirrored there too; keep doing that (see "Working rules").
-- **Team (staff) accounts:** yonatanmgoldstein@gmail.com (the owner) and email@nightscri.pt. They get Team view, no daily limit, the Evaluations page and the Version page.
+- **Team (staff) accounts:** yonatanmgoldstein@gmail.com (the owner) and maorninja@outlook.com (Maor, "NightScript"; changed from email@nightscri.pt on Dec 16). maorninja322@gmail.com is Maor's regular test account. They get Team view, no daily limit, the Evaluations page and the Version page.
 - **Homework deadline:** first version Wed **Dec 16, 11:59 PM**. The owner said not to worry about it. Submission and the 4 peer reviews are the owner's tasks: Slack #mcon-368-ai (project name, team members, live link) and Canvas.
 
 ## Stack

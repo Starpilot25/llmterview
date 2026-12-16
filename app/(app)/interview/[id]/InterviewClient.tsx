@@ -62,6 +62,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   const turnRef = useRef<PTurn | null>(props.initialTurn);
   const audioCache = useRef<{ id: string; bytes: ArrayBuffer } | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
+  const [refunded, setRefunded] = useState(true);
   // Loudness of the current answer, compared with the mic check (or earlier answers) to spot shouting.
   const meter = useRef<{ stop: () => number[] } | null>(null);
   const priorMedians = useRef<number[]>([]);
@@ -145,11 +146,12 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       rec.current?.cancel();
       player.current?.stop();
       clearTimer();
-      await api(`/api/interviews/${id}/fail`, {
+      const f = await api<{ refunded: boolean }>(`/api/interviews/${id}/fail`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason: `${what}: ${r.code === "network" ? "connection problem" : "AI service error or timeout"}` }),
       });
+      setRefunded(f.ok ? f.data.refunded : false);
       setNotice(null);
       setPhase("failed");
       return null;
@@ -400,7 +402,11 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         <div className="card stack">
           <h1>The interview couldn&apos;t continue</h1>
           <Banner kind="error">
-            The AI service failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. A failed interview doesn&apos;t count toward your daily limit.
+            {refunded ? (
+              <>The AI service failed twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. A failed interview doesn&apos;t count toward your daily limit.</>
+            ) : (
+              <>We couldn&apos;t reach the server twice in a row, so we stopped and saved this interview as <strong>failed</strong>, with the answers captured so far. Because this looks like a connection problem rather than an AI failure, it still counts toward your daily limit.</>
+            )}
           </Banner>
           <div className="row">
             <a className="btn btn-filled" href="/setup">

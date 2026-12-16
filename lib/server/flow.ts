@@ -277,14 +277,14 @@ export async function finish(i: Interview, why: "questions_done" | "user" | "aba
   return status;
 }
 
-export async function failInterview(i: Interview, reason: string) {
+export async function failInterview(i: Interview, reason: string, opts: { refund: boolean } = { refund: true }) {
   const fresh = (await col.interviews().doc(i.id).get()).data() as Interview;
   if (fresh.status !== "in_progress") return fresh.status;
   const now = new Date().toISOString();
   await col
     .interviews()
     .doc(i.id)
-    .update({ status: "failed", failureReason: reason.slice(0, 200), endedAt: now, lastActivityAt: now });
+    .update({ status: "failed", failureReason: reason.slice(0, 200), endedAt: now, lastActivityAt: now, ...(opts.refund ? {} : { countsTowardCap: true }) });
   return "failed" as const;
 }
 

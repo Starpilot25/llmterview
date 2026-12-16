@@ -69,3 +69,4 @@ test("length flag scales to 2/3 of an extended limit", () => {
   assert.equal(lengthFlagged(201, 300), true);
   assert.equal(lengthFlagged(121, 180), true);
 });
+

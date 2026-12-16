@@ -498,7 +498,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
           {i.status === "failed" ? (
             <Banner kind="error">
               <strong>This interview failed</strong>
-              {i.failureReason ? ` (${i.failureReason})` : ""}. It was saved with the answers captured before the failure; you can review them under Transcript &amp; audio. Failed interviews don&apos;t get a report and don&apos;t count toward the daily limit.
+              {i.failureReason ? ` (${i.failureReason})` : ""}. It was saved with the answers captured before the failure; you can review them under Transcript &amp; audio. Failed interviews don&apos;t get a report{i.countsTowardCap ? ". This one still counts toward the daily limit, because no AI error was recorded." : " and don't count toward the daily limit."}
             </Banner>
           ) : null}
           {i.status === "in_progress" ? <Banner kind="info">This interview is still in progress. The report appears when it ends.</Banner> : null}
