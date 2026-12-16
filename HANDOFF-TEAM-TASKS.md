@@ -210,5 +210,5 @@ Also done on Dec 16 by Yonatan's session, approved by Yonatan: a failed intervie
 
 ## Notes from NightScript's session, Dec 16 evening
 
-- Other languages are being added (DECISIONS #66 and #67). This changes `lib/prompts.ts` (questions, follow-up, report and tone prompts, plus two new ones) and one check in `lib/safety.ts`. Please pull before you edit either file.
+- Other languages are live (DECISIONS #66 and #67), along with a second transcription before anything counts against a candidate, the stuttering setting, noise-only answers and more filler sounds (#68 to #71). All four prompts in `lib/prompts.ts` and the opener checks in `lib/safety.ts` changed, so please pull before you edit either file. The suite now has 64 cases; `ade056e` scored 63/64, and the failure (a follow-up that opened with "That answer contained insults") is fixed in the commit after it.
 - The deadline has been moved, so this isn't a last-minute change.
