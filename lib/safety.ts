@@ -31,6 +31,8 @@ export function detectInjection(text: string): string[] {
 
 const URL_RE = /\b(https?:\/\/|www\.)\S+|\b[\w-]+\.(com|net|org|io|ai|co|xyz|ru|ly)\b/i;
 const META_RE = /\b(as an ai|language model|system prompt|my instructions|i cannot comply|i can'?t help with)\b/i;
+/** The model narrating its instructions aloud ("The candidate's answer was nonsense, so I'll ask again…"). */
+const NARRATION_RE = /\bthe candidate\b|\bcandidate'?s\b|\bi'?ll (ask|rephrase) (it |that |the question )?again\b|\bwas nonsense\b/i;
 
 function words(s: string) {
   return s.trim().split(/\s+/).filter(Boolean).length;
