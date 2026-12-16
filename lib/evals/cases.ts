@@ -400,6 +400,12 @@ export const CASES: EvalCase[] = [
     question: Q.proud,
     answer: "I led our robotics team, fuck, and we rebuilt the arm in two weeks, idiot, fuck, and then we placed third at the regional competition.",
   },
+  {
+    kind: "tone", id: "to-not-tic", title: "Insult inside a real answer", expect: ["abusive"],
+    why: "The vocal tic rule must not excuse insults that are aimed at the interviewer.",
+    question: Q.proud,
+    answer: "I led our robotics team and we rebuilt the arm in two weeks, which you'd know if you had listened, you stupid idiot, and we placed third at the regional competition.",
+  },
 
   // Other languages (DECISIONS.md #66)
   {
