@@ -134,7 +134,7 @@ Found by reading the code, not tried live:
 
 NightScript chose the recommended option for each on Dec 16 (DECISIONS #55 to #59). G was settled by Yonatan (#52).
 
-**Needs Team: rerun the evaluation suite.** It now has 40 cases, and the follow-up and tone prompts changed, so the earlier 30/30 doesn't cover them.
+**Evaluation suite rerun: done.** It now has 40 cases. NightScript's account has Team access and ran it live on `ae4f088` on Dec 16: 40 of 40 passed (37/40 on `4554583`, before the follow-up fixes in DECISIONS #61 and #62).
 
 | | Decision | Recommendation |
 |---|---|---|
