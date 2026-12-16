@@ -25,10 +25,9 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
       <div className="lp-inner">
         <header className="lp-nav">
           <span className="brand" style={{ padding: 0 }}>
-            <span className="brand-mark">
-              <Icon name="mic" size={18} />
-            </span>
-            LLMterview
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark-192.png" alt="" width={34} height={34} className="brand-logo" />
+          <span className="wordmark"><span className="wm-llm">LLM</span>terview</span>
           </span>
           <a href="/api/auth/google" className="btn btn-glass btn-sm">
             Sign in

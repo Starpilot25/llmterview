@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Icon } from "@/components/Icon";
 
 export const metadata = { title: "Privacy" };
 
@@ -9,10 +8,9 @@ export default function PrivacyPage() {
     <main className="page narrow">
       <div className="row" style={{ marginBottom: 20 }}>
         <Link href="/" className="brand" style={{ padding: 0 }}>
-          <span className="brand-mark">
-            <Icon name="mic" size={18} />
-          </span>
-          LLMterview
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark-192.png" alt="" width={34} height={34} className="brand-logo" />
+          <span className="wordmark"><span className="wm-llm">LLM</span>terview</span>
         </Link>
       </div>
       <article className="card stack">

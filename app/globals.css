@@ -176,6 +176,10 @@ p { margin: 0; }
   border-radius: var(--r-full);
 }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--on-surface); font-weight: 700; font-size: 18px; padding: 0 8px; }
+.brand-logo { width: 34px; height: 34px; border-radius: 50%; display: block; box-shadow: 0 4px 12px rgba(95,100,220,.25); }
+.wordmark { font-weight: 750; letter-spacing: -0.01em; }
+.wm-llm { background: linear-gradient(90deg, #5d6cff, #b86bd6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+@media (prefers-color-scheme: dark) { .wm-llm { background-image: linear-gradient(90deg, #8f9bff, #d59be6); } }
 .brand-mark { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: linear-gradient(135deg, #5d6cff, #b86bd6); color: white; box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
 .navlinks { display: flex; gap: 4px; margin-left: 8px; }
 .navlink {

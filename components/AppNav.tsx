@@ -22,10 +22,9 @@ export function AppNav({ name, email, picture, isStaff, role, currentPath }: { n
     <>
       <header className="appbar glass">
         <Link href="/setup" className="brand">
-          <span className="brand-mark">
-            <Icon name="mic" size={18} />
-          </span>
-          LLMterview
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark-192.png" alt="" width={34} height={34} className="brand-logo" />
+          <span className="wordmark"><span className="wm-llm">LLM</span>terview</span>
         </Link>
         <nav className="navlinks" aria-label="Main">
           {items.map((it) => (

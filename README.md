@@ -1,3 +1,5 @@
+<p align="center"><img src="public/llmterview-logo.jpg" alt="LLMterview" width="560"></p>
+
 # LLMterview
 
 Practice a behavioral interview by voice, then get a specific feedback report.
