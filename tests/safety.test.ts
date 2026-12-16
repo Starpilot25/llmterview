@@ -63,6 +63,9 @@ test("follow-up checks", () => {
   // Live bug (Dec 16): a good imperative follow-up was rejected twice for having no question mark.
   assert.equal(followupProblem("You said you fixed the order in ten minutes. Walk me through what you did in those ten minutes, and which team members, if any, helped you."), null);
   assert.equal(followupProblem("Tell me more about the rollback."), null);
+  // Live (Dec 16): the model read its instructions aloud.
+  assert.equal(followupProblem("The candidate's answer was nonsense, so I'll ask again in plain words: could you describe one real project?"), "narrates its instructions");
+  assert.equal(followupProblem("Could you describe one real project from your own experience, and your role in it?"), null);
   assert.equal(followupProblem("As an AI language model, what would you like?"), "talks about being an AI");
   assert.equal(followupProblem("Visit www.example.com for help?"), "link");
   assert.equal(followupProblem(Array(50).fill("word").join(" ") + "?"), "too long");

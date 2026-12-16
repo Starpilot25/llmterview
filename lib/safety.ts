@@ -51,6 +51,7 @@ export function followupProblem(text: string): string | null {
   if (/[<>{}[\]*#`|]/.test(t)) return "markup";
   if (URL_RE.test(t)) return "link";
   if (META_RE.test(t)) return "talks about being an AI";
+  if (NARRATION_RE.test(t)) return "narrates its instructions";
   return null;
 }
 
