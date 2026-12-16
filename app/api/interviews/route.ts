@@ -1,4 +1,5 @@
 import { apiViewer, HttpError, jsonError } from "@/lib/server/auth";
+import { cleanTargetRole } from "@/lib/safety";
 import { col } from "@/lib/server/firebase";
 import { capStatus, getInterview, newId } from "@/lib/server/data";
 import { prepareInterview, publicTurn } from "@/lib/server/flow";
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
     const v = await apiViewer();
     const body = (await req.json().catch(() => ({}))) as { targetRole?: unknown; length?: unknown; timezone?: unknown };
     const length: Length = body.length === "standard" ? "standard" : body.length === "short" ? "short" : (() => { throw new HttpError(400, "Pick Short or Standard."); })();
-    const role = typeof body.targetRole === "string" ? body.targetRole.trim().replace(/\s+/g, " ") : "";
+    const role = typeof body.targetRole === "string" ? cleanTargetRole(body.targetRole) : "";
     if (role.length > 80) throw new HttpError(400, "Keep the target role under 80 characters.");
     const tz = isValidTimeZone(body.timezone) ? body.timezone : "UTC";
 

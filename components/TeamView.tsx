@@ -26,6 +26,10 @@ export function TeamView({ interviews, ratings }: { interviews: Interview[]; rat
           <a className="btn btn-text" href="/api/team/export?format=csv" download>
             CSV summary
           </a>
+          <a className="btn btn-text" href="/team/evals">
+            <Icon name="chart" />
+            Evaluations
+          </a>
           <a className="btn btn-text" href="/team/version">
             <Icon name="info" />
             Version

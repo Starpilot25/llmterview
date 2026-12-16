@@ -46,4 +46,5 @@ export const col = {
   ratings: () => firestore().collection("ratings"),
   aiCalls: () => firestore().collection("aiCalls"),
   config: () => firestore().collection("config"),
+  evalRuns: () => firestore().collection("evalRuns"),
 };

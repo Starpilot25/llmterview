@@ -1,6 +1,7 @@
 // Turns transcripts + analyzer output into the saved Report. Pure (no server imports) so the offline
 // rerun script can use exactly the same logic (spec D2).
 import { countFillers, fillerFlagged, lengthFlagged, lengthMax, perMinute, quoteAppearsIn, startFlagged } from "./measures";
+import { reportTextProblem } from "./safety";
 import type { ReportInputGroup } from "./prompts";
 import type { Report, ReportAnswer, ReportFix, Turn, TurnMeasures } from "./types";
 
@@ -66,6 +67,8 @@ export function validateRawReport(groups: ReportInputGroup[]) {
     for (const g of groups) {
       const a = r.answers.find((y) => Number(y.answerNumber) === g.answerNumber);
       if (!a || typeof a.note !== "string" || !a.note.trim()) throw new Error(`No note for answer ${g.answerNumber}`);
+      const noteWhy = reportTextProblem(a.note);
+      if (noteWhy) throw new Error(`Note for answer ${g.answerNumber} failed the safety check (${noteWhy})`);
       const all = g.turns.map((t) => t.transcript).join(" ");
       if (typeof a.quote !== "string" || !quoteAppearsIn(a.quote, all)) {
         throw new Error(`Quote for answer ${g.answerNumber} is not in the transcript`);
@@ -74,6 +77,8 @@ export function validateRawReport(groups: ReportInputGroup[]) {
     if (r.fixes.length < 3) throw new Error("Fewer than 3 fixes");
     for (const f of r.fixes.slice(0, 3)) {
       if (typeof f.text !== "string" || !f.text.trim()) throw new Error("Empty fix");
+      const fixWhy = reportTextProblem(f.text, 400);
+      if (fixWhy) throw new Error(`A fix failed the safety check (${fixWhy})`);
       if (!groups.some((g) => g.answerNumber === Number(f.answerNumber))) throw new Error("Fix points to an answer that doesn't exist");
     }
     return r;

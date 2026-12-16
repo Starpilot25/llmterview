@@ -525,3 +525,16 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .followup-context { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--primary-container) 55%, transparent); }
 .fc-label { font-size: 13px; font-weight: 650; color: var(--primary-text); }
 .fc-parent { font-size: 14px; color: var(--on-surface-variant); }
+
+/* ---------- Evaluations ---------- */
+.eval-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.eval-item { padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--outline) 35%, transparent); }
+.eval-item:first-child { border-top: 0; padding-top: 0; }
+.eval-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.eval-details { margin-top: 8px; }
+.eval-details summary { cursor: pointer; color: var(--primary-text); font-weight: 600; font-size: 14px; min-height: 32px; display: flex; align-items: center; }
+.eval-checks { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.eval-checks li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.eval-checks li svg { flex: none; margin-top: 1px; }
+.visually-strong { font-weight: 600; }
+.eval-output { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 12px 14px; border-radius: 14px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--on-surface) 5%, transparent); }

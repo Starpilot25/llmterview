@@ -4,7 +4,7 @@ export type Role = "user" | "team" | "instructor";
 export type Length = "short" | "standard";
 export type InterviewStatus = "in_progress" | "completed" | "ended_early" | "failed";
 export type TurnKind = "question" | "followup";
-export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report";
+export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation";
 
 export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
 export const FOLLOWUPS_PER_QUESTION = 1; // see DECISIONS.md #6
@@ -49,6 +49,8 @@ export interface Turn {
   autoSubmitted?: boolean; // turn ended by the time limit
   limitSec?: number | null; // the answer's time limit, including any "+2 minutes" extensions
   extensions?: number | null;
+  repeats?: number | null; // times the candidate asked to hear the question again
+  injectionSignals?: string[] | null; // prompt-injection patterns found in the answer (team view only)
 }
 
 export interface Interview {
@@ -115,10 +117,17 @@ export interface Report {
   fixes: ReportFix[];
 }
 
+export type Agreement = "yes" | "somewhat" | "no";
+export const AGREEMENT: Agreement[] = ["yes", "somewhat", "no"];
+
 export interface Rating {
   interviewId: string;
   score: number;
   comment: string | null;
+  /** Fixed peer-testing questions (TESTING.md). */
+  followupsConnected?: Agreement | null;
+  reportSpecific?: Agreement | null;
+  confusion?: string | null;
   createdAt: string;
   updatedAt: string;
 }

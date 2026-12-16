@@ -7,6 +7,7 @@ import { currentMic, getMic, isAudioUnlocked, playAudio, startRecording, unlockA
 import { formatDuration } from "@/lib/measures";
 import { ANSWER_MAX_SEC } from "@/lib/types";
 import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
+import { isRepeatRequest, REPEAT_WINDOW_SEC } from "@/lib/repeat";
 
 const WARN_BEFORE_SEC = 30;
 
@@ -53,6 +54,12 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   const busy = useRef(false);
   const autoSubmitRef = useRef<() => void>(() => {});
   const transcriptRef = useRef<HTMLDivElement>(null);
+  // "Repeat the question": by voice at the start of an answer, or with the button.
+  const repeats = useRef(0);
+  const repeatRef = useRef<() => void>(() => {});
+  const turnRef = useRef<PTurn | null>(props.initialTurn);
+  const audioCache = useRef<{ id: string; bytes: ArrayBuffer } | null>(null);
+  const [repeatNote, setRepeatNote] = useState("");
 
   const startCamera = useCallback(async () => {
     if (!settings.cameraSelfView || camStream.current) return;
@@ -156,6 +163,8 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         onTranscript: (f, i) => {
           setFinalText(f);
           setInterim(i);
+          // Only a finished phrase (after a pause) at the very start of the answer, and only if it is nothing but the request.
+          if (!i && (performance.now() - startAt.current) / 1000 < REPEAT_WINDOW_SEC && isRepeatRequest(f)) repeatRef.current();
         },
         onLiveError: (m) => setLiveNote(m),
       });
@@ -176,9 +185,15 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
 
   const speak = useCallback(
     async (t: PTurn) => {
+      if (turnRef.current?.id !== t.id) {
+        repeats.current = 0;
+        setRepeatNote("");
+      }
+      turnRef.current = t;
       setTurn(t);
       setPhase("speaking");
-      const bytes = await withRetry<ArrayBuffer>("Interviewer voice", async () => {
+      const cached = audioCache.current?.id === t.id ? audioCache.current.bytes : null;
+      const bytes = cached ?? await withRetry<ArrayBuffer>("Interviewer voice", async () => {
         try {
           const res = await fetch(`/api/interviews/${id}/turns/${t.id}/audio?kind=question`);
           if (!res.ok) {
@@ -191,6 +206,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         }
       });
       if (!bytes || finished.current) return;
+      audioCache.current = { id: t.id, bytes };
       try {
         const p = playAudio(bytes, setLevel);
         player.current = p;
@@ -227,6 +243,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         fd.append("autoSubmitted", String(!!opts.auto));
         fd.append("endAfter", String(!!opts.endAfter));
         fd.append("extensions", String(extensions.current));
+        fd.append("repeats", String(repeats.current));
         return api<SubmitRes>(`/api/interviews/${id}/turns/${turn.id}/answer`, { method: "POST", body: fd });
       });
       busy.current = false;
@@ -255,6 +272,24 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   useEffect(() => {
     autoSubmitRef.current = () => submit({ auto: true });
   }, [submit]);
+
+  // Throws away what was recorded so far and plays the question again; the answer then starts fresh.
+  const repeatQuestion = useCallback(() => {
+    const t = turnRef.current;
+    if (busy.current || !rec.current || !t || finished.current) return;
+    rec.current.cancel();
+    rec.current = null;
+    clearTimer();
+    repeats.current += 1;
+    setFinalText("");
+    setInterim("");
+    setNotice(null);
+    setRepeatNote(`Repeating the question${repeats.current > 1 ? ` (${repeats.current} times so far)` : ""}. Your answer starts again after it.`);
+    void speak(t);
+  }, [speak]);
+  useEffect(() => {
+    repeatRef.current = repeatQuestion;
+  }, [repeatQuestion]);
 
   // Start (or resume after the gate)
   const begin = useCallback(async () => {
@@ -506,14 +541,21 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           {liveNote && phase === "listening" ? <p className="muted small">{liveNote}</p> : null}
         </section>
 
+        {repeatNote && (phase === "speaking" || phase === "listening") ? (
+          <p className="muted small" role="status" style={{ textAlign: "center", margin: 0 }}>{repeatNote}</p>
+        ) : null}
         <div className="row" style={{ justifyContent: "center" }}>
+          <button className="btn btn-tonal btn-lg" onClick={repeatQuestion} disabled={phase !== "listening"}>
+            <Icon name="replay" />
+            Repeat question
+          </button>
           <button className="btn btn-filled btn-lg" onClick={() => submit()} disabled={phase !== "listening"} style={{ minWidth: 240 }}>
             {phase === "processing" ? <span className="spinner" /> : <Icon name="check" />}
             Done answering
           </button>
         </div>
         <p className="muted small" style={{ textAlign: "center" }}>
-          Pausing never ends your turn. Take your time to think. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
+          Pausing never ends your turn. Take your time to think. Didn&apos;t catch the question? Say &ldquo;Could you repeat that?&rdquo; at the start of your answer. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
         </p>
       </div>
 

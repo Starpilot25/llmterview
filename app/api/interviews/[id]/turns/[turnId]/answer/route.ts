@@ -31,6 +31,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       autoSubmitted: form.get("autoSubmitted") === "true",
       endAfter: form.get("endAfter") === "true",
       extensions: Math.max(0, Math.min(50, Math.floor(Number(form.get("extensions")) || 0))),
+      repeats: Math.max(0, Math.min(50, Math.floor(Number(form.get("repeats")) || 0))),
     });
     return Response.json(result);
   } catch (e) {

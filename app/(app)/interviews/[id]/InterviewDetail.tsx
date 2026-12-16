@@ -1,12 +1,12 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { api, Banner, ConfirmDialog, LocalDate, Snackbar } from "@/components/ui";
 import { TextField } from "@/components/TextField";
 import { formatDuration } from "@/lib/measures";
-import { statusLabel, type AiCallLog, type Interview, type Rating, type Report, type Turn, type TurnMeasures } from "@/lib/types";
+import { statusLabel, type Agreement, type AiCallLog, type Interview, type Rating, type Report, type Turn, type TurnMeasures } from "@/lib/types";
 
 type T = Omit<Turn, "answerWords">;
 
@@ -87,16 +87,31 @@ function ReportBody({ report }: { report: Report }) {
   );
 }
 
+const PEER_QUESTIONS: { key: "followupsConnected" | "reportSpecific"; q: string }[] = [
+  { key: "followupsConnected", q: "Did each follow-up feel connected to what you'd just said?" },
+  { key: "reportSpecific", q: "Was this report specific to your answers, not advice that could fit anyone?" },
+];
+const AGREE_LABEL: Record<Agreement, string> = { yes: "Yes", somewhat: "Somewhat", no: "No" };
+
 function RatingBox({ interviewId, initial, canRate }: { interviewId: string; initial: Rating | null; canRate: boolean }) {
   const [score, setScore] = useState<number | null>(initial?.score ?? null);
   const [comment, setComment] = useState(initial?.comment ?? "");
+  const [answers, setAnswers] = useState<Partial<Record<"followupsConnected" | "reportSpecific", Agreement>>>({
+    followupsConnected: initial?.followupsConnected ?? undefined,
+    reportSpecific: initial?.reportSpecific ?? undefined,
+  });
+  const [confusion, setConfusion] = useState(initial?.confusion ?? "");
   const [saved, setSaved] = useState<boolean>(!!initial);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const save = async (s: number, c: string) => {
+  const save = async (s: number, extra: Partial<{ comment: string; confusion: string; answers: typeof answers }> = {}) => {
     setBusy(true);
     setErr(null);
-    const r = await api(`/api/interviews/${interviewId}/rating`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ score: s, comment: c }) });
+    const r = await api(`/api/interviews/${interviewId}/rating`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ score: s, comment: extra.comment ?? comment, confusion: extra.confusion ?? confusion, ...(extra.answers ?? answers) }),
+    });
     setBusy(false);
     if (r.ok) setSaved(true);
     else setErr(r.error);
@@ -106,6 +121,18 @@ function RatingBox({ interviewId, initial, canRate }: { interviewId: string; ini
       <section className="card stack-sm">
         <h3>Report rating</h3>
         <p>{initial ? `${initial.score} of 5${initial.comment ? ` — “${initial.comment}”` : ""}` : "Not rated yet."}</p>
+        {initial ? (
+          <dl className="kv">
+            {PEER_QUESTIONS.map((p) => (
+              <Fragment key={p.key}>
+                <dt>{p.q}</dt>
+                <dd>{initial[p.key] ? AGREE_LABEL[initial[p.key]!] : "No answer"}</dd>
+              </Fragment>
+            ))}
+            <dt>Where they got confused</dt>
+            <dd>{initial.confusion ?? "No answer"}</dd>
+          </dl>
+        ) : null}
       </section>
     );
   }
@@ -122,7 +149,7 @@ function RatingBox({ interviewId, initial, canRate }: { interviewId: string; ini
             onClick={() => {
               setScore(n);
               setSaved(false);
-              save(n, comment);
+              save(n);
             }}
           >
             {n}
@@ -134,7 +161,43 @@ function RatingBox({ interviewId, initial, canRate }: { interviewId: string; ini
         <span>Very useful</span>
       </div>
       {score ? (
-        <div className="stack-sm">
+        <div className="stack">
+          {PEER_QUESTIONS.map((p) => (
+            <div className="field" key={p.key}>
+              <label id={`pq-${p.key}`}>{p.q}</label>
+              <div className="segmented" role="group" aria-labelledby={`pq-${p.key}`} style={{ maxWidth: 360 }}>
+                {(Object.keys(AGREE_LABEL) as Agreement[]).map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    aria-pressed={answers[p.key] === a}
+                    disabled={busy}
+                    onClick={() => {
+                      const next = { ...answers, [p.key]: a };
+                      setAnswers(next);
+                      setSaved(false);
+                      save(score, { answers: next });
+                    }}
+                  >
+                    {answers[p.key] === a ? <Icon name="check" size={18} /> : null}
+                    {AGREE_LABEL[a]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+          <TextField
+            kind="textarea"
+            id="confusion"
+            label="Anything confusing? (optional)"
+            rows={2}
+            maxLength={1000}
+            value={confusion}
+            onChange={(v) => {
+              setConfusion(v);
+              setSaved(false);
+            }}
+          />
           <TextField
             kind="textarea"
             id="cmt"
@@ -149,9 +212,9 @@ function RatingBox({ interviewId, initial, canRate }: { interviewId: string; ini
             }}
           />
           <div className="row">
-            <button className="btn btn-tonal btn-sm" disabled={busy || saved} onClick={() => save(score, comment)}>
+            <button className="btn btn-tonal btn-sm" disabled={busy || saved} onClick={() => save(score)}>
               {busy ? <span className="spinner" /> : null}
-              {saved ? "Saved" : "Save comment"}
+              {saved ? "Saved" : "Save answers"}
             </button>
             {saved ? (
               <span className="chip ok">
@@ -221,7 +284,7 @@ function AudioButton({ src, label, player }: { src: string; label: string; playe
   );
 }
 
-function TranscriptView({ interviewId, turns }: { interviewId: string; turns: T[] }) {
+function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: string; turns: T[]; isStaff?: boolean }) {
   const player = useSharedAudio();
   const shown = turns.filter((t) => t.answerTranscript || t.questionAudioPath);
   if (!shown.length) return <section className="card"><p className="muted">No answers were recorded in this interview.</p></section>;
@@ -243,7 +306,11 @@ function TranscriptView({ interviewId, turns }: { interviewId: string; turns: T[
             <div className="stack-sm" style={{ gap: 4 }}>
               <span className="tr-label">
                 Your answer{t.answerLengthSec != null ? ` · ${formatDuration(t.answerLengthSec)}` : ""}
-                {t.autoSubmitted ? <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Stopped at 3:00</span> : null}
+                {t.autoSubmitted ? <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Stopped at {formatDuration(t.limitSec ?? 180)}</span> : null}
+                {t.repeats ? <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Asked to repeat{t.repeats > 1 ? ` ×${t.repeats}` : ""}</span> : null}
+                {isStaff && t.injectionSignals?.length ? (
+                  <span className="chip err" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.injectionSignals.join(", ")}>Possible prompt injection: {t.injectionSignals.join(", ")}</span>
+                ) : null}
               </span>
               {t.answerTranscript ? <p className="tr-atext">{t.answerTranscript}</p> : <p className="muted small">Not answered</p>}
             </div>
@@ -450,7 +517,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
           {report ? <RatingBox interviewId={i.id} initial={props.rating} canRate={props.isOwner && !i.deletedByUser} /> : null}
         </div>
       ) : tab === "transcript" ? (
-        <TranscriptView interviewId={i.id} turns={props.turns} />
+        <TranscriptView interviewId={i.id} turns={props.turns} isStaff={props.isStaff} />
       ) : props.aiCalls ? (
         <AiLogs calls={props.aiCalls} />
       ) : null}

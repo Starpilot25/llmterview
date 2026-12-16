@@ -1,4 +1,5 @@
 import "server-only";
+import { detectInjection, followupProblem, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
 import { col, bucket } from "./firebase";
 import { claudeJson, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
@@ -48,6 +49,10 @@ export async function prepareInterview(i: Interview): Promise<Turn> {
           if (!Array.isArray(q) || q.length < i.numQuestions || q.some((s) => typeof s !== "string" || !s.trim())) {
             throw new Error("Wrong number of questions");
           }
+          for (const s of (q as string[]).slice(0, i.numQuestions)) {
+            const why = questionProblem(s);
+            if (why) throw new Error(`A planned question failed the safety check (${why})`);
+          }
           return (q as string[]).slice(0, i.numQuestions).map((s) => s.trim());
         },
       },
@@ -77,7 +82,7 @@ export type SubmitResult =
 export async function submitAnswer(
   i: Interview,
   tId: string,
-  input: { audio: ArrayBuffer | null; mime: string; recordingSec: number; liveSec: number; autoSubmitted: boolean; endAfter: boolean; extensions: number },
+  input: { audio: ArrayBuffer | null; mime: string; recordingSec: number; liveSec: number; autoSubmitted: boolean; endAfter: boolean; extensions: number; repeats?: number },
 ): Promise<SubmitResult> {
   const turns = await getTurns(i.id);
   const turn = turns.find((t) => t.id === tId);
@@ -112,6 +117,8 @@ export async function submitAnswer(
       answeredAt: new Date().toISOString(),
       autoSubmitted: input.autoSubmitted,
       extensions: input.extensions,
+      repeats: input.repeats ?? 0,
+      injectionSignals: detectInjection(transcript),
       limitSec: ANSWER_MAX_SEC + input.extensions * EXTRA_TIME_SEC,
     };
     await col.turns(i.id).doc(turn.id).update(update);
@@ -132,8 +139,29 @@ export async function submitAnswer(
       .filter((t) => t.mainIndex === turn.mainIndex)
       .map((t) => t.answerTranscript ?? "")
       .join("\n");
-    const p = followupPrompt(i.targetRole, main.text, answerSoFar);
-    const followup = await claudeJson(ctx, {
+    const followup = await generateFollowup(ctx, i.targetRole, main.text, answerSoFar);
+    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, followup);
+    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
+  }
+  const nextMain = turn.mainIndex + 1;
+  if (nextMain < i.numQuestions) {
+    const t = await createTurn(i, turn.order + 1, "question", nextMain, i.plannedQuestions[nextMain]);
+    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
+  }
+  return { kind: "done", status: await finish(i, "questions_done") };
+}
+
+type AiCtx = { interviewId: string | null; uid: string | null };
+
+/**
+ * Writes the follow-up the interviewer will say. Shared by live interviews and the evaluation suite.
+ * Everything the interviewer says is checked first. If a reply fails twice (for example the answer
+ * steered the model off course), a neutral follow-up is used instead and the reason is logged.
+ */
+export async function generateFollowup(ctx: AiCtx, targetRole: string | null, mainQuestion: string, answerSoFar: string): Promise<string> {
+  const p = followupPrompt(targetRole, mainQuestion, answerSoFar);
+  const ask = () =>
+    claudeJson(ctx, {
       step: "follow-up",
       promptVersion: PROMPT_VERSIONS.followup,
       model: MODELS.fast,
@@ -144,18 +172,39 @@ export async function submitAnswer(
       validate: (x) => {
         const f = (x as { followup?: unknown }).followup;
         if (typeof f !== "string" || f.trim().length < 5) throw new Error("No follow-up");
-        return f.trim();
+        return f.trim().replace(/\s+/g, " ");
       },
     });
-    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, followup);
-    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
+  const check = (f: string) => followupProblem(f) ?? (repeatsQuestion(f, mainQuestion) ? "repeats the main question" : null);
+  let followup = await ask();
+  const problem = check(followup);
+  if (problem) {
+    followup = await ask();
+    const second = check(followup);
+    if (second) {
+      await logAiCall({ ...ctx, step: "follow-up", promptVersion: PROMPT_VERSIONS.followup, model: "safety check", input: `Follow-up rejected twice (${problem}; ${second}). Used the standard follow-up instead.`, output: FALLBACK_FOLLOWUP, responseMs: 0, costUsd: 0, error: null });
+      followup = FALLBACK_FOLLOWUP;
+    }
   }
-  const nextMain = turn.mainIndex + 1;
-  if (nextMain < i.numQuestions) {
-    const t = await createTurn(i, turn.order + 1, "question", nextMain, i.plannedQuestions[nextMain]);
-    return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
-  }
-  return { kind: "done", status: await finish(i, "questions_done") };
+  return followup;
+}
+
+/** Runs the report model and turns its reply into a Report. Shared by live interviews and the evaluation suite. */
+export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[]): Promise<Report | null> {
+  const groups = buildReportInput(plannedQuestions, turns);
+  if (!groups.length) return null;
+  const p = reportPrompt(targetRole, groups);
+  const raw = await claudeJson(ctx, {
+    step: "report",
+    promptVersion: PROMPT_VERSIONS.report,
+    model: MODELS.report,
+    ...p,
+    maxTokens: 16000,
+    timeoutMs: 55000,
+    reasoning: { effort: "medium", thinking: "adaptive" },
+    validate: validateRawReport(groups),
+  });
+  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report });
 }
 
 /** Ends an interview. Completed only if every planned question and follow-up was answered. */
@@ -201,21 +250,7 @@ export async function ensureReport(i: Interview): Promise<ReportResult> {
   }
   await col.interviews().doc(i.id).update({ reportStatus: "pending", reportError: null });
   try {
-    const p = reportPrompt(i.targetRole, groups);
-    const raw = await claudeJson(
-      { interviewId: i.id, uid: i.ownerUid },
-      {
-        step: "report",
-        promptVersion: PROMPT_VERSIONS.report,
-        model: MODELS.report,
-        ...p,
-        maxTokens: 16000,
-        timeoutMs: 55000,
-        reasoning: { effort: "medium", thinking: "adaptive" },
-        validate: validateRawReport(groups),
-      },
-    );
-    const report = assembleReport(i.id, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report });
+    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns))!;
     await col.reports().doc(i.id).set(report);
     await col.interviews().doc(i.id).update({ reportStatus: "ready", reportError: null, summary: reportSummary(report) });
     return { kind: "ready", report };

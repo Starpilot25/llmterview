@@ -28,6 +28,7 @@ export default function HelpPage() {
             <li>The interviewer reads each question out loud and shows it on screen.</li>
             <li>Each question comes in two parts: the question, then <strong>one follow-up</strong> about what you just said. The interviewer says &ldquo;A follow-up on that&rdquo; before it, the screen shows which question it belongs to, and the progress bar marks both parts.</li>
             <li>Answer out loud. <strong>Pausing never ends your turn.</strong> Take time to think.</li>
+            <li>Didn&apos;t catch the question? Say <strong>&ldquo;Could you repeat that?&rdquo;</strong> at the start of your answer, or press <strong>Repeat question</strong>. It plays again and your answer starts fresh.</li>
             <li>Click <strong>Done answering</strong> when you&apos;ve finished. The interviewer replies within a few seconds.</li>
             <li>An answer can run 3 minutes. You&apos;ll get a warning at 2:30, and the answer is submitted automatically at 3:00. Need more time? Turn on <strong>+2 minutes</strong> in <Link href="/settings#advanced">Settings → Advanced</Link>, and the warning gets a button that adds two minutes, as often as you need.</li>
             <li><strong>Focus mode</strong> (Settings → Advanced) hides the transcript and timer. <strong>Camera self-view</strong> shows your camera so you can practice eye contact; it&apos;s never recorded.</li>

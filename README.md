@@ -11,6 +11,8 @@ Built from `AI_Interview_Simulator_v1_Spec.md` for the class project.
 - **`SETUP.md`**: how to create the accounts and deploy.
 - **`DECISIONS.md`**: how undefined or contradictory parts of the spec were resolved.
 - **`SPEC_ISSUES.md`**: problems found in the spec (homework deliverable).
+- **`TESTING.md`**: unit tests, the evaluation suite, prompt-injection defenses, manual drills and peer testing.
+- **`RESEARCH.md`**: what users criticize about AI interviewers, and what LLMterview changed because of it.
 
 ## Features
 

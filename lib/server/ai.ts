@@ -168,11 +168,11 @@ export async function transcribe(
 }
 
 /** Text to speech (Deepgram Aura-2). Returns MP3 bytes. */
-export async function speak(ctx: Ctx, text: string): Promise<Buffer> {
+export async function speak(ctx: Ctx, text: string, voice: string = MODELS.tts): Promise<Buffer> {
   const t0 = Date.now();
   try {
     const res = await fetchWithTimeout(
-      `https://api.deepgram.com/v1/speak?model=${MODELS.tts}&encoding=mp3`,
+      `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(voice)}&encoding=mp3`,
       {
         method: "POST",
         headers: { Authorization: `Token ${env("DEEPGRAM_API_KEY")}`, "Content-Type": "application/json" },
@@ -182,11 +182,11 @@ export async function speak(ctx: Ctx, text: string): Promise<Buffer> {
     );
     if (!res.ok) throw new Error(`Deepgram ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    await logAiCall({ ...ctx, step: "speech", promptVersion: null, model: MODELS.tts, input: text, output: `${buf.length} bytes of MP3 audio`, responseMs: Date.now() - t0, costUsd: ttsCost(text.length), error: null });
+    await logAiCall({ ...ctx, step: "speech", promptVersion: null, model: voice, input: text, output: `${buf.length} bytes of MP3 audio`, responseMs: Date.now() - t0, costUsd: ttsCost(text.length), error: null });
     return buf;
   } catch (e) {
     const msg = describeError(e);
-    await logAiCall({ ...ctx, step: "speech", promptVersion: null, model: MODELS.tts, input: text, output: null, responseMs: Date.now() - t0, costUsd: 0, error: msg });
+    await logAiCall({ ...ctx, step: "speech", promptVersion: null, model: voice, input: text, output: null, responseMs: Date.now() - t0, costUsd: 0, error: msg });
     throw new AiError(msg, "speech");
   }
 }
