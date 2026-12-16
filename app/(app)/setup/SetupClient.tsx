@@ -6,7 +6,8 @@ import { Icon } from "@/components/Icon";
 import { api, Banner } from "@/components/ui";
 import { TextField } from "@/components/TextField";
 import { MIC_PREF_KEY } from "@/lib/settings";
-import { checkSupport, getMic, listMics, unlockAudio, watchLevel, type MicError, type SupportResult } from "@/lib/client/audio";
+import { checkSupport, getMic, listMics, startLoudness, unlockAudio, VOICE_BASELINE_KEY, watchLevel, type MicError, type SupportResult } from "@/lib/client/audio";
+import { baselineFrom } from "@/lib/tone";
 
 interface Cap {
   exempt: boolean;
@@ -126,13 +127,22 @@ export function SetupClient({ initialLength = "short", initialRole = "" }: { ini
       setMic({ kind: "live", heard: false });
       track?.addEventListener("ended", () => setMic({ kind: "error", error: "notfound" }));
       let last = performance.now();
-      stopLevel.current = watchLevel(r.stream, (v) => {
+      const stopWatch = watchLevel(r.stream, (v) => {
         setLevel(v);
         const now = performance.now();
         if (v > 0.12) heardMs.current += now - last;
         last = now;
         if (heardMs.current > 350) setMic((m) => (m.kind === "live" && !m.heard ? { kind: "live", heard: true } : m));
       });
+      // The candidate's normal speaking level, for the "shouting" check during the interview.
+      const meter = startLoudness(r.stream);
+      stopLevel.current = () => {
+        stopWatch();
+        const b = baselineFrom(meter.stop());
+        try {
+          if (b !== null) sessionStorage.setItem(VOICE_BASELINE_KEY, String(b));
+        } catch {}
+      };
     },
     [deviceId],
   );

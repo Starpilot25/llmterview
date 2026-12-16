@@ -538,3 +538,7 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .eval-checks li svg { flex: none; margin-top: 1px; }
 .visually-strong { font-weight: 600; }
 .eval-output { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 12px 14px; border-radius: 14px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--on-surface) 5%, transparent); }
+
+/* Interviewer's tone line ("Please calm down. Let's continue.") shown with the question */
+.tone-note { margin: 0; font-size: 15px; color: var(--on-surface); }
+.tone-note .tn-label { font-weight: 650; color: var(--primary-text); }

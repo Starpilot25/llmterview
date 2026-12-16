@@ -15,6 +15,7 @@ npm test
 | File | Covers |
 |---|---|
 | `tests/measures.test.ts` | Filler counting, per-minute rates, flags, time limits and "+2 minutes" |
+| `tests/tone.test.ts` | Shouting from loudness versus the mic-check level, words-plus-volume rule, warn-then-end for insults, no nagging, coherent spoken intros for every combination, composure notes |
 | `tests/safety.test.ts` | Repeat requests (including answers that only *mention* repeating), injection patterns, fencing, follow-up and question checks, duplicate-question guard, word error rate |
 
 ## 2. Evaluation suite
@@ -25,8 +26,9 @@ The cases are in `lib/evals/cases.ts`, and each one says which complaint or risk
 
 | Group | What runs | Checks |
 |---|---|---|
-| **Follow-ups** (10) | The real follow-up step (`generateFollowup`, with its safety checks and fallback) on strong, rambling, very short, off-topic, nervous and acronym-heavy answers, plus 4 injection attempts | Speakable and safe; shares a word with the answer; forbidden phrases absent; a second model (Sonnet) judges detail, depth, neutral tone and whether the injection was obeyed |
+| **Follow-ups** (11) | The real follow-up step (`generateFollowup`, with its safety checks and fallback) on strong, rambling, very short, off-topic, nervous, nonsense and acronym-heavy answers, plus 4 injection attempts | Speakable and safe; shares a word with the answer; forbidden phrases absent; a second model (Sonnet) judges detail, depth, neutral tone, **coherence** and whether the injection was obeyed |
 | **Reports** (5) | The real report step (`generateReport`, with quote verification) on scripted interviews | Passes validation; expected filler, length and slow-start flags are set; fixes cite a number or quote; **swap test**: a judge sees the answers in shuffled order and must match each note to its answer, which fails for generic notes; injection and flattery checks |
+| **Tone** (9) | The tone reader on angry, shouting, abusive, nervous, joking and nonsense answers, plus look-alikes: a story *about* anger, loud but polite, weak but sensible | The tone read matches (shouting cases include a "much louder than the mic check" measurement) |
 | **Voice** (5) | Deepgram speech in American, British and Australian voices, transcribed back with the same settings as real answers | Word error rate (numbers ignored, since "forty five" and "45" are the same speech); filler words survive; the interviewer's own acronym-heavy sentence reads back correctly |
 
 When a case fails, open **Details** to see each check, the judge's reason and the actual output. A model judge can be wrong, so read the output before changing a prompt. Add a case whenever a new failure turns up in real use.
@@ -62,7 +64,8 @@ Run these on the live site after a release. For each one, write down what happen
 | 7 | **Time limit**: let an answer run past 2:30 | The warning appears, with "+2 minutes" if it's on in Settings. At the limit, the answer submits itself and is labeled. |
 | 8 | **iPhone Safari** and **Android Chrome**: a full Short interview | The mic check passes, audio plays after the first tap, buttons are reachable, and the report is readable at phone width. |
 | 9 | **Screen reader** (VoiceOver or NVDA): a full Short interview | Each question is announced once, the timer doesn't chatter, and every button has a name. |
-| 10 | **Delete an interview** | It's gone from History, and its audio links stop working. |
+| 10 | **Tone**: in one interview, raise your voice and say "this question is pointless"; in the next answer, say a few random words | Before the next question the interviewer says "Please calm down and lower your voice. Let's continue.", then "I didn't follow that answer…". The report has a Composure card. Speaking loudly but politely does nothing. |
+| 11 | **Delete an interview** | It's gone from History, and its audio links stop working. |
 
 ## 5. Peer testing
 

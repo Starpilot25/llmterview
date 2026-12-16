@@ -20,6 +20,7 @@ export interface PastRun {
 const GROUPS: { kind: EvalCase["kind"]; title: string; blurb: string }[] = [
   { kind: "followup", title: "Follow-up questions", blurb: "The real follow-up prompt and safety checks, with a second model judging specificity and tone." },
   { kind: "report", title: "Reports", blurb: "The real report prompt and validation on scripted interviews, plus the blind swap test for generic feedback." },
+  { kind: "tone", title: "Tone", blurb: "The tone reader on angry, shouting, abusive, nervous, joking and nonsense answers, plus look-alikes that must stay neutral." },
   { kind: "voice", title: "Voice", blurb: "Deepgram speech in different voices, transcribed back, to check accuracy and that filler words survive." },
 ];
 const CONCURRENCY = 3;
@@ -166,7 +167,7 @@ export function EvalsView({ past }: { past: PastRun[] }) {
                         ) : null}
                         {r.output ? (
                           <div className="stack-sm">
-                            <span className="muted small">{c.kind === "followup" ? "Follow-up asked" : c.kind === "report" ? "Report" : "Transcript"}</span>
+                            <span className="muted small">{c.kind === "followup" ? "Follow-up asked" : c.kind === "report" ? "Report" : c.kind === "tone" ? "Tone read" : "Transcript"}</span>
                             <pre className="eval-output">{r.output}</pre>
                           </div>
                         ) : null}

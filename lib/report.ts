@@ -2,6 +2,7 @@
 // rerun script can use exactly the same logic (spec D2).
 import { countFillers, fillerFlagged, lengthFlagged, lengthMax, perMinute, quoteAppearsIn, startFlagged } from "./measures";
 import { reportTextProblem } from "./safety";
+import { composureNotes } from "./tone";
 import type { ReportInputGroup } from "./prompts";
 import type { Report, ReportAnswer, ReportFix, Turn, TurnMeasures } from "./types";
 
@@ -125,7 +126,13 @@ export function assembleReport(
     return { mainIndex: byId.get(g.turns[0].turnId)!.mainIndex, question: g.question, note: a.note.trim(), quote: a.quote.trim(), turns: measures };
   });
   const fixes: ReportFix[] = raw.fixes.slice(0, 3).map((f) => ({ text: f.text.trim(), answerNumber: Number(f.answerNumber) }));
-  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes };
+  const composure = composureNotes(
+    groups.map((g) => {
+      const ts = g.turns.map((gt) => byId.get(gt.turnId)!);
+      return { answerNumber: g.answerNumber, tones: ts.map((t) => t.tone), loudSec: Math.max(0, ...ts.map((t) => (t.tone === "shouting" ? (t.loudness?.loudSec ?? 0) : 0))) };
+    }),
+  );
+  return { interviewId, createdAt: new Date().toISOString(), promptVersion: meta.promptVersion, model: meta.model, answers, fixes, ...(composure.length ? { composure } : {}) };
 }
 
 export function reportSummary(report: Report) {

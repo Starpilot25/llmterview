@@ -107,6 +107,39 @@ export async function listMics(): Promise<MediaDeviceInfo[]> {
   }
 }
 
+export const VOICE_BASELINE_KEY = "llmt-voice-baseline";
+
+/**
+ * Measures loudness every 50 ms (dBFS of the frame). Used for the "shouting" check: the mic check gives the
+ * candidate's normal level, and each answer is compared with it. Runs on a timer so it keeps going in a hidden tab.
+ */
+export function startLoudness(s: MediaStream): { stop: () => number[] } {
+  const c = audioContext();
+  const src = c.createMediaStreamSource(s);
+  const an = c.createAnalyser();
+  an.fftSize = 2048;
+  src.connect(an);
+  const data = new Float32Array(an.fftSize);
+  const frames: number[] = [];
+  const id = window.setInterval(() => {
+    an.getFloatTimeDomainData(data);
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const rms = Math.sqrt(sum / data.length);
+    frames.push(rms > 0 ? Math.round(20 * Math.log10(rms) * 10) / 10 : -100);
+    if (frames.length > 20 * 60 * 10) frames.shift(); // cap at 10 minutes
+  }, 50);
+  return {
+    stop: () => {
+      window.clearInterval(id);
+      try {
+        src.disconnect();
+      } catch {}
+      return frames;
+    },
+  };
+}
+
 /** Calls onLevel(0..1) ~30x per second. Returns a stop function. */
 export function watchLevel(s: MediaStream, onLevel: (v: number) => void): () => void {
   const c = audioContext();

@@ -63,6 +63,17 @@ function ReportBody({ report }: { report: Report }) {
           ))}
         </ol>
       </section>
+      {report.composure?.length ? (
+        <section className="card stack" aria-labelledby="composure">
+          <h2 id="composure">Composure</h2>
+          <p className="muted small" style={{ margin: 0 }}>How you came across, from your words and your volume.</p>
+          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
+            {report.composure.map((c) => (
+              <li key={c.answerNumber}>{c.text}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {report.answers.map((a, k) => (
         <details key={k} className="card disclosure" open={k === 0}>
           <summary>
@@ -298,6 +309,7 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
             {t.questionAudioPath ? <AudioButton src={url(t, "question")} label={`question ${t.mainIndex + 1}${t.kind === "followup" ? " follow-up" : ""}`} player={player} /> : <span className="ab-spacer" />}
             <div className="stack-sm" style={{ gap: 4 }}>
               <span className="tr-label">{t.kind === "question" ? `Question ${t.mainIndex + 1}` : `Follow-up to question ${t.mainIndex + 1}`}</span>
+              {t.toneNote ? <p className="tone-note small">{t.toneNote}</p> : null}
               <p className="tr-qtext">{t.text}</p>
             </div>
           </div>
@@ -308,6 +320,11 @@ function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: 
                 Your answer{t.answerLengthSec != null ? ` · ${formatDuration(t.answerLengthSec)}` : ""}
                 {t.autoSubmitted ? <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Stopped at {formatDuration(t.limitSec ?? 180)}</span> : null}
                 {t.repeats ? <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Asked to repeat{t.repeats > 1 ? ` ×${t.repeats}` : ""}</span> : null}
+                {isStaff && t.tone && t.tone !== "neutral" ? (
+                  <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.toneEvidence ?? undefined}>
+                    Tone: {t.tone}{t.loudness?.shouting ? ` · loud ${t.loudness.loudSec}s` : ""}
+                  </span>
+                ) : null}
                 {isStaff && t.injectionSignals?.length ? (
                   <span className="chip err" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.injectionSignals.join(", ")}>Possible prompt injection: {t.injectionSignals.join(", ")}</span>
                 ) : null}
@@ -512,7 +529,11 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
               </div>
             </section>
           ) : null}
-          {i.status === "ended_early" && report ? <Banner kind="info">This interview ended early, so the report covers only the answers you gave.</Banner> : null}
+          {i.endedForConduct ? (
+            <Banner kind="warn">The interviewer ended this interview after a warning about language aimed at the interviewer. The report covers the answers given before that.</Banner>
+          ) : i.status === "ended_early" && report ? (
+            <Banner kind="info">This interview ended early, so the report covers only the answers you gave.</Banner>
+          ) : null}
           {report ? <ReportBody report={report} /> : null}
           {report ? <RatingBox interviewId={i.id} initial={props.rating} canRate={props.isOwner && !i.deletedByUser} /> : null}
         </div>

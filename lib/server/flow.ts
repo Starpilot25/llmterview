@@ -4,7 +4,8 @@ import { col, bucket } from "./firebase";
 import { claudeJson, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
 import { getReport, getTurns, touch } from "./data";
-import { followupPrompt, PROMPT_VERSIONS, questionsPrompt, reportPrompt } from "../prompts";
+import { followupPrompt, PROMPT_VERSIONS, questionsPrompt, reportPrompt, tonePrompt } from "../prompts";
+import { combineTone, decideToneResponse, describeLoudness, MODEL_TONES, type Loudness, type ModelTone, type Tone } from "../tone";
 import { MODELS, sttCost } from "../pricing";
 import { timing } from "../measures";
 import { assembleReport, buildReportInput, reportSummary, validateRawReport } from "../report";
@@ -17,11 +18,11 @@ const turnId = (order: number) => `t${String(order).padStart(2, "0")}`;
 export function publicTurn(t: Turn, plannedQuestions: string[]) {
   // A follow-up carries its main question so the screen can show what it follows up on.
   const parentText = t.kind === "followup" ? (plannedQuestions[t.mainIndex] ?? null) : null;
-  return { id: t.id, order: t.order, kind: t.kind, mainIndex: t.mainIndex, text: t.text, parentText };
+  return { id: t.id, order: t.order, kind: t.kind, mainIndex: t.mainIndex, text: t.text, parentText, toneNote: t.toneNote ?? null };
 }
 
-async function createTurn(i: Interview, order: number, kind: Turn["kind"], mainIndex: number, text: string): Promise<Turn> {
-  const t: Turn = { id: turnId(order), order, kind, mainIndex, text, createdAt: new Date().toISOString() };
+async function createTurn(i: Interview, order: number, kind: Turn["kind"], mainIndex: number, text: string, toneNote: string | null = null): Promise<Turn> {
+  const t: Turn = { id: turnId(order), order, kind, mainIndex, text, createdAt: new Date().toISOString(), ...(toneNote ? { toneNote } : {}) };
   await col.turns(i.id).doc(t.id).set(t);
   await touch(i.id, { turnCount: order + 1 });
   return t;
@@ -82,7 +83,7 @@ export type SubmitResult =
 export async function submitAnswer(
   i: Interview,
   tId: string,
-  input: { audio: ArrayBuffer | null; mime: string; recordingSec: number; liveSec: number; autoSubmitted: boolean; endAfter: boolean; extensions: number; repeats?: number },
+  input: { audio: ArrayBuffer | null; mime: string; recordingSec: number; liveSec: number; autoSubmitted: boolean; endAfter: boolean; extensions: number; repeats?: number; loudness?: Loudness | null },
 ): Promise<SubmitResult> {
   const turns = await getTurns(i.id);
   const turn = turns.find((t) => t.id === tId);
@@ -119,6 +120,7 @@ export async function submitAnswer(
       extensions: input.extensions,
       repeats: input.repeats ?? 0,
       injectionSignals: detectInjection(transcript),
+      loudness: input.loudness ?? null,
       limitSec: ANSWER_MAX_SEC + input.extensions * EXTRA_TIME_SEC,
     };
     await col.turns(i.id).doc(turn.id).update(update);
@@ -126,7 +128,19 @@ export async function submitAnswer(
     await touch(i.id);
   }
 
-  if (input.endAfter) return { kind: "done", status: await finish(i, "user") };
+  // Tone of this answer, read while the follow-up is written (so it adds no wait). Never blocks the interview.
+  const toneP: Promise<Tone | null> = turn.tone ? Promise.resolve(turn.tone) : classifyTone(ctx, i.id, turn);
+  const earlierTones = turns.filter((t) => t.order < turn.order).map((t) => t.tone);
+  const respond = async (tone: Tone | null) => {
+    const d = decideToneResponse(tone, earlierTones);
+    if (d.kind === "end") return { end: true as const };
+    return { end: false as const, note: d.kind === "line" ? d.line : null };
+  };
+
+  if (input.endAfter) {
+    await toneP;
+    return { kind: "done", status: await finish(i, "user") };
+  }
 
   // Already moved on (retry after a later failure)?
   if (last.id !== turn.id) return { kind: "next", turn: publicTurn(last, i.plannedQuestions) };
@@ -139,13 +153,18 @@ export async function submitAnswer(
       .filter((t) => t.mainIndex === turn.mainIndex)
       .map((t) => t.answerTranscript ?? "")
       .join("\n");
-    const followup = await generateFollowup(ctx, i.targetRole, main.text, answerSoFar);
-    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, followup);
+    const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, main.text, answerSoFar), toneP]);
+    const r = await respond(tone);
+    if (r.end) return { kind: "done", status: await finish(i, "conduct") };
+    const t = await createTurn(i, turn.order + 1, "followup", turn.mainIndex, followup, r.note);
     return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
   }
   const nextMain = turn.mainIndex + 1;
+  const tone = await toneP;
   if (nextMain < i.numQuestions) {
-    const t = await createTurn(i, turn.order + 1, "question", nextMain, i.plannedQuestions[nextMain]);
+    const r = await respond(tone);
+    if (r.end) return { kind: "done", status: await finish(i, "conduct") };
+    const t = await createTurn(i, turn.order + 1, "question", nextMain, i.plannedQuestions[nextMain], r.note);
     return { kind: "next", turn: publicTurn(t, i.plannedQuestions) };
   }
   return { kind: "done", status: await finish(i, "questions_done") };
@@ -207,8 +226,42 @@ export async function generateReport(ctx: AiCtx, interviewId: string, targetRole
   return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report });
 }
 
+/** Reads one answer's tone and saves it on the turn. Returns null (and logs) on any failure: tone is never worth failing an interview over. */
+export async function classifyTone(ctx: AiCtx, interviewId: string, t: Turn): Promise<Tone | null> {
+  const r = await classifyToneText(ctx, t.text, t.answerTranscript ?? "", t.loudness ?? null);
+  if (!r) return null;
+  await col.turns(interviewId).doc(t.id).update({ tone: r.tone, toneEvidence: r.evidence }).catch(() => {});
+  t.tone = r.tone;
+  return r.tone;
+}
+
+/** The classifier itself (also used by the evaluation suite). */
+export async function classifyToneText(ctx: AiCtx, question: string, answer: string, loudness: Loudness | null): Promise<{ tone: Tone; evidence: string | null } | null> {
+  if (!answer.trim()) return null;
+  try {
+    const p = tonePrompt(question, answer, describeLoudness(loudness));
+    const r = await claudeJson(ctx, {
+      step: "tone",
+      promptVersion: PROMPT_VERSIONS.tone,
+      model: MODELS.fast,
+      ...p,
+      maxTokens: 600,
+      timeoutMs: 9000,
+      reasoning: { effort: "low", thinking: "off" },
+      validate: (x) => {
+        const o = x as { tone?: unknown; evidence?: unknown };
+        if (!MODEL_TONES.includes(o.tone as ModelTone)) throw new Error("Unknown tone");
+        return { tone: o.tone as ModelTone, evidence: typeof o.evidence === "string" ? o.evidence.slice(0, 200) : null };
+      },
+    });
+    return { tone: combineTone(r.tone, loudness), evidence: r.evidence };
+  } catch {
+    return null;
+  }
+}
+
 /** Ends an interview. Completed only if every planned question and follow-up was answered. */
-export async function finish(i: Interview, why: "questions_done" | "user" | "abandoned"): Promise<Interview["status"]> {
+export async function finish(i: Interview, why: "questions_done" | "user" | "abandoned" | "conduct"): Promise<Interview["status"]> {
   const fresh = (await col.interviews().doc(i.id).get()).data() as Interview;
   if (fresh.status !== "in_progress") return fresh.status;
   let status: Interview["status"] = "ended_early";
@@ -219,7 +272,8 @@ export async function finish(i: Interview, why: "questions_done" | "user" | "aba
     if (answered >= i.numQuestions * (1 + FOLLOWUPS_PER_QUESTION)) status = "completed";
   }
   const now = new Date().toISOString();
-  await col.interviews().doc(i.id).update({ status, endedAt: now, lastActivityAt: now });
+  if (why === "conduct") status = "ended_early";
+  await col.interviews().doc(i.id).update({ status, endedAt: now, lastActivityAt: now, ...(why === "conduct" ? { endedForConduct: true } : {}) });
   return status;
 }
 

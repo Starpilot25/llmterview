@@ -1,10 +1,11 @@
+import type { ComposureNote, Loudness, Tone } from "./tone";
 // Shared data shapes. Every record in the spec's "History and saved data" table maps to one of these.
 
 export type Role = "user" | "team" | "instructor";
 export type Length = "short" | "standard";
 export type InterviewStatus = "in_progress" | "completed" | "ended_early" | "failed";
 export type TurnKind = "question" | "followup";
-export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation";
+export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone";
 
 export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
 export const FOLLOWUPS_PER_QUESTION = 1; // see DECISIONS.md #6
@@ -51,6 +52,10 @@ export interface Turn {
   extensions?: number | null;
   repeats?: number | null; // times the candidate asked to hear the question again
   injectionSignals?: string[] | null; // prompt-injection patterns found in the answer (team view only)
+  loudness?: Loudness | null; // measured in the browser while answering
+  tone?: Tone | null; // tone of this turn's answer (words, with loudness as evidence)
+  toneEvidence?: string | null;
+  toneNote?: string | null; // what the interviewer said about the previous answer's tone, before this question
 }
 
 export interface Interview {
@@ -67,6 +72,7 @@ export interface Interview {
   lastActivityAt: string;
   status: InterviewStatus;
   failureReason: string | null;
+  endedForConduct?: boolean; // ended by the interviewer after a warning about abusive language
   deletedByUser: boolean;
   deletedAt: string | null;
   timezone: string;
@@ -115,6 +121,7 @@ export interface Report {
   model: string;
   answers: ReportAnswer[];
   fixes: ReportFix[];
+  composure?: ComposureNote[]; // tone notes, written by code from the detected tones
 }
 
 export type Agreement = "yes" | "somewhat" | "no";

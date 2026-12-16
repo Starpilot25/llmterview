@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/Icon";
 import { api, Banner, ConfirmDialog } from "@/components/ui";
-import { currentMic, getMic, isAudioUnlocked, playAudio, startRecording, unlockAudio, type Recording } from "@/lib/client/audio";
+import { currentMic, getMic, isAudioUnlocked, playAudio, startLoudness, startRecording, unlockAudio, VOICE_BASELINE_KEY, type Recording } from "@/lib/client/audio";
+import { summarizeLoudness } from "@/lib/tone";
 import { formatDuration } from "@/lib/measures";
 import { ANSWER_MAX_SEC } from "@/lib/types";
 import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
@@ -18,6 +19,7 @@ interface PTurn {
   mainIndex: number;
   text: string;
   parentText?: string | null;
+  toneNote?: string | null;
 }
 
 type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
@@ -60,6 +62,17 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   const turnRef = useRef<PTurn | null>(props.initialTurn);
   const audioCache = useRef<{ id: string; bytes: ArrayBuffer } | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
+  // Loudness of the current answer, compared with the mic check (or earlier answers) to spot shouting.
+  const meter = useRef<{ stop: () => number[] } | null>(null);
+  const priorMedians = useRef<number[]>([]);
+  const baseline = () => {
+    try {
+      const v = sessionStorage.getItem(VOICE_BASELINE_KEY);
+      if (v !== null && Number.isFinite(Number(v))) return Number(v);
+    } catch {}
+    const m = [...priorMedians.current].sort((a, b) => a - b);
+    return m.length ? m[Math.floor(m.length / 2)] : null;
+  };
 
   const startCamera = useCallback(async () => {
     if (!settings.cameraSelfView || camStream.current) return;
@@ -173,6 +186,8 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       setPhase("error");
       return;
     }
+    meter.current?.stop();
+    meter.current = startLoudness(mic);
     startAt.current = performance.now();
     setPhase("listening");
     clearTimer();
@@ -235,6 +250,9 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       rec.current = null;
       setPhase(opts.endAfter ? "ending" : "processing");
       const { blob, mime, seconds, liveSeconds } = await r.stop();
+      const loud = summarizeLoudness(meter.current?.stop() ?? [], baseline());
+      meter.current = null;
+      if (loud.medianDb !== null) priorMedians.current.push(loud.medianDb);
       const res = await withRetry<SubmitRes>(opts.endAfter ? "Saving your last answer" : "Next question", () => {
         const fd = new FormData();
         fd.append("audio", blob, `answer.${mime.includes("mp4") ? "m4a" : "webm"}`);
@@ -244,6 +262,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         fd.append("endAfter", String(!!opts.endAfter));
         fd.append("extensions", String(extensions.current));
         fd.append("repeats", String(repeats.current));
+        fd.append("loudness", JSON.stringify(loud));
         return api<SubmitRes>(`/api/interviews/${id}/turns/${turn.id}/answer`, { method: "POST", body: fd });
       });
       busy.current = false;
@@ -279,6 +298,8 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
     if (busy.current || !rec.current || !t || finished.current) return;
     rec.current.cancel();
     rec.current = null;
+    meter.current?.stop();
+    meter.current = null;
     clearTimer();
     repeats.current += 1;
     setFinalText("");
@@ -315,6 +336,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       stopCamera();
       clearTimer();
       rec.current?.cancel();
+      meter.current?.stop();
       player.current?.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -483,6 +505,11 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
               {status.sub}
             </p>
           </div>
+          {turn?.toneNote ? (
+            <p className="tone-note" style={{ textAlign: "center" }}>
+              <span className="tn-label">Interviewer:</span> {turn.toneNote}
+            </p>
+          ) : null}
           {turn?.kind === "followup" ? (
             <div className="followup-context">
               <span className="fc-label">Follow-up on your answer to:</span>
@@ -492,7 +519,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           {turn ? <h1 className="question-text" style={{ textAlign: "center" }}>{turn.text}</h1> : <div className="progress"><i /></div>}
           {/* One short announcement per phase change, so screen readers aren't interrupted by the ticking timer (WCAG 4.1.3). */}
           <p className="sr-only" role="status" aria-live="polite">
-            {phase === "speaking" && turn ? turn.kind === "followup" ? `Question ${qNum} of ${numQuestions}, follow-up on your answer: ${turn.text}` : `Question ${qNum} of ${numQuestions}: ${turn.text}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
+            {phase === "speaking" && turn ? `${turn.toneNote ? `${turn.toneNote} ` : ""}${turn.kind === "followup" ? `Question ${qNum} of ${numQuestions}, follow-up on your answer: ${turn.text}` : `Question ${qNum} of ${numQuestions}: ${turn.text}`}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}
           </p>
         </section>
 
