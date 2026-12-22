@@ -102,6 +102,34 @@ export function unclearParts(first: Spoken[], second: Spoken[] | null, terms: st
   return out;
 }
 
+/** The answer with each part that may be misheard marked where it stands, so the wrong wording isn't read as fact. */
+export function markUnclear(answer: string, unclear: Unclear[] | null | undefined): string {
+  let out = "";
+  let rest = answer;
+  for (const u of unclear ?? []) {
+    const at = rest.indexOf(u.heard);
+    if (at < 0) continue;
+    out += `${rest.slice(0, at)}[unclear: "${u.heard}"${u.maybe ? ` or "${u.maybe}"` : ""}]`;
+    rest = rest.slice(at + u.heard.length);
+  }
+  return out + rest;
+}
+
+/** A name in the question that only the first transcription heard, like the "Fred" that was really "for it". Null if there is none. */
+export function doubtfulName(question: string, unclear: Unclear[] | null | undefined): string | null {
+  for (const u of unclear ?? []) {
+    if (!u.maybe) continue;
+    const maybe = new Set(u.maybe.split(" ").map(bare));
+    for (const w of u.heard.split(" ")) {
+      const name = w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+      if (!/^\p{Lu}\p{L}{2,}/u.test(name) || maybe.has(bare(name))) continue;
+      // Mid-sentence only, so an ordinary word that opens a sentence ("What did you...") isn't taken for a name
+      if (new RegExp(`[\\p{L}\\d,;:]["“]?\\s+["“]?${name}(?!\\p{L})`, "u").test(question)) return name;
+    }
+  }
+  return null;
+}
+
 /** Said twice on purpose: emphasis, or ordinary grammar ("I know that that works"). */
 const FINE_TWICE = new Set("very really so no yes yeah okay ok bye many much long far that had more well never always please now there knock blah".split(" "));
 

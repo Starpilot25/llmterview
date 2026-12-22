@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countRepeats, hasUnsureWord, heardAgain, isNoiseOnly, repeatsWorthNoting, sameSpeech, unclearParts } from "../lib/speech";
+import { countRepeats, doubtfulName, hasUnsureWord, heardAgain, isNoiseOnly, markUnclear, repeatsWorthNoting, sameSpeech, unclearParts } from "../lib/speech";
 import { countFillers } from "../lib/measures";
 import { sanitizeSettings } from "../lib/settings";
 import { assembleReport, buildReportInput } from "../lib/report";
@@ -92,6 +92,20 @@ test("without a usable second transcription, only unsure words are listed", () =
   assert.equal(hasUnsureWord(said("no confidence data here")), false);
   assert.deepEqual(unclearParts(words, null), [{ heard: "Fred", maybe: null }]);
   assert.deepEqual(unclearParts(words, said("something else entirely was heard here")), [{ heard: "Fred", maybe: null }]);
+});
+
+test("a misheard name is marked where it stands and kept out of the question", () => {
+  const unclear = [{ heard: "OpenMedio", maybe: "OpenMeteo" }, { heard: "Fred,", maybe: "for it," }, { heard: "What", maybe: "But" }];
+  assert.equal(
+    markUnclear("We used OpenMedio. I was pushing forward Fred, he was not a fan.", unclear),
+    'We used [unclear: "OpenMedio" or "OpenMeteo"]. I was pushing forward [unclear: "Fred," or "for it,"] he was not a fan.',
+  );
+  assert.equal(markUnclear("Nothing here.", null), "Nothing here.");
+  assert.equal(doubtfulName("You said the data was reliable, and that Fred was against it. Why?", unclear), "Fred");
+  assert.equal(doubtfulName("How did Fred's view change?", unclear), "Fred");
+  assert.equal(doubtfulName("You chose OpenMeteo. What did you check?", unclear), null);
+  assert.equal(doubtfulName("How did you and Priya decide?", [{ heard: "Priya", maybe: null }]), null); // unsure, but nothing better was heard
+  assert.equal(doubtfulName("What did Frederick say?", unclear), null);
 });
 
 test("expected trade words and other languages aren't doubted by the second transcription", () => {

@@ -9,7 +9,7 @@ import { cleanLanguages, cleanTerms, languageName, MAX_EXTRA_LANGUAGES, maxTerms
 import { CONDUCT, decideToneResponse, describeLoudness, MAX_IN_A_ROW, MODEL_TONES, resolveTone, type EndReason, type Loudness, type ModelTone, type Tone } from "../tone";
 import { MODELS, sttCost } from "../pricing";
 import { timing } from "../measures";
-import { heardAgain, isNoiseOnly, sameSpeech } from "../speech";
+import { doubtfulName, heardAgain, isNoiseOnly, sameSpeech } from "../speech";
 import { sanitizeSettings } from "../settings";
 import { askKind, type AskKind } from "../repeat";
 import { assembleReport, buildReportInput, reportSummary, validateRawReport } from "../report";
@@ -333,27 +333,29 @@ type AiCtx = { interviewId: string | null; uid: string | null };
  * With `optional`, null means the answer doesn't lead to one. A failure counts as that too, so it never stops the interview.
  */
 export async function generateFollowup(ctx: AiCtx, targetRole: string | null, talk: Exchange[], optional = false): Promise<string | null> {
-  const p = followupPrompt(targetRole, talk, optional);
-  const ask = () =>
+  const ask = (avoid: string | null = null) =>
     claudeJson<string | null>(ctx, {
       step: "follow-up",
       promptVersion: PROMPT_VERSIONS.followup,
       model: MODELS.fast,
-      ...p,
+      ...followupPrompt(targetRole, talk, optional, avoid),
       maxTokens: 1000,
       timeoutMs: 12000,
       reasoning: { effort: "low", thinking: "off" },
       validate: (x) => readFollowup(x, optional),
     });
-  const check = (f: string) => followupProblem(f) ?? (talk.some((x) => repeatsQuestion(f, x.question)) ? "repeats an earlier question" : null);
+  const unclear = talk.flatMap((x) => x.unclear ?? []);
+  const check = (f: string) => followupProblem(f) ?? (doubtfulName(f, unclear) ? "uses a name that was probably misheard" : null) ?? (talk.some((x) => repeatsQuestion(f, x.question)) ? "repeats an earlier question" : null);
   if (optional) {
-    const f = await ask().catch(() => null);
+    let f = await ask().catch(() => null);
+    const name = f && doubtfulName(f, unclear);
+    if (name) f = await ask(name).catch(() => null);
     return f && !check(f) ? f : null;
   }
   let followup = (await ask())!;
   const problem = check(followup);
   if (problem) {
-    followup = (await ask())!;
+    followup = (await ask(doubtfulName(followup, unclear)))!;
     const second = check(followup);
     if (second) {
       await logAiCall({ ...ctx, step: "follow-up", promptVersion: PROMPT_VERSIONS.followup, model: "safety check", input: `Follow-up rejected twice (${problem}; ${second}). Used the standard follow-up instead.`, output: FALLBACK_FOLLOWUP, responseMs: 0, costUsd: 0, error: null });

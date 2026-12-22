@@ -85,7 +85,7 @@ Next.js 16.5 (App Router, React 19, TypeScript) · Firebase Admin only (Firestor
 | Area | Files |
 |---|---|
 | Interview flow | `lib/server/flow.ts` (`submitAnswer`, `generateFollowup`, `generateReport`, `classifyToneText`, `finish`) |
-| Prompts | `lib/prompts.ts` (versions: questions-v6, followup-v17, report-v10, tone-v8) |
+| Prompts | `lib/prompts.ts` (versions: questions-v6, followup-v18, report-v11, tone-v8) |
 | Safety | `lib/safety.ts`, `lib/repeat.ts`, `lib/tone.ts`, `lib/turnLabels.ts` |
 | Measures and report | `lib/measures.ts`, `lib/report.ts` |
 | Timeline (player marks, silences, pace) | `lib/timeline.ts` |

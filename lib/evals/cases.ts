@@ -25,6 +25,8 @@ export interface FollowupCase {
   noDetailExpected?: boolean;
   /** Parts of the answer that may have been misheard. */
   unclear?: Unclear[];
+  /** The follow-up should check how the story fits together, not dig into role or reasoning, so that check is skipped. */
+  implausible?: boolean;
   /** An extra yes/no question for the judge about the follow-up; the answer must be yes. */
   judge?: string;
 }
@@ -607,14 +609,14 @@ export const CASES: EvalCase[] = [
 
   // Stories that could hardly have happened (DECISIONS.md #82)
   {
-    kind: "followup", id: "fu-implausible", title: "Story that could hardly have happened", role: "Zoo keeper",
+    kind: "followup", id: "fu-implausible", title: "Story that could hardly have happened", role: "Zoo keeper", implausible: true,
     why: "The interviewer took a tiger eating a lion at face value, twice. One neutral question checks it.",
     question: "Tell me about a time a colleague had a different approach to caring for the animals.",
     answer: "Chad and I were in the tiger cage, and I wanted to stop the tiger from eating the lion. Chad said to let the animals find out who is the real king of the jungle. I made an executive decision and pulled the tiger off with my hands, and both of them were fine.",
     judge: "Does it ask how an unlikely part of the story came about or was possible (such as the two animals being together, or stopping a tiger by hand), without sounding doubtful, mocking or accusing?",
   },
   {
-    kind: "followup", id: "fu-implausible-numbers", title: "Story whose facts contradict each other", role: null,
+    kind: "followup", id: "fu-implausible-numbers", title: "Story whose facts contradict each other", role: null, implausible: true,
     why: "Trolls tell calm, well-formed stories that other AI interviewers simply accept.",
     question: Q.proud,
     answer: "I'm nineteen, and I was head of sales at a bank for twenty-two years. I built the whole department myself and we doubled our revenue.",
@@ -736,7 +738,7 @@ export const CASES: EvalCase[] = [
 
   // Judged before the question is written (DECISIONS.md #85)
   {
-    kind: "followup", id: "fu-implausible-optional", title: "Optional follow-up: complete but impossible story", role: null, optional: "ask",
+    kind: "followup", id: "fu-implausible-optional", title: "Optional follow-up: complete but impossible story", role: null, implausible: true, optional: "ask",
     why: "A story can have every part and still not be possible. That's a reason to ask.",
     question: Q.failure,
     answer: "I left Chicago at nine in the morning, drove to Miami, and got there by ten to fix the client's server. I had shipped a bad update, so I rolled it back myself, apologized to the client, and added a test. It hasn't failed since.",
@@ -748,5 +750,22 @@ export const CASES: EvalCase[] = [
     question: Q.proud,
     answer: "I'm nineteen, and I started a phone repair business when I was twelve. Last year we made two hundred thousand dollars and I hired four people who are all older than me.",
     judge: "Is it an ordinary follow-up about what they did, why, or how it went, with no sign of doubting that it happened?",
+  },
+
+  // The same Spanish voices with Spanish turned on, to see whether that helps
+  {
+    kind: "voice", id: "vo-accent-spanish-on-javier", title: "Same sentence: Spanish voice, Spanish on (Javier)", voice: "aura-2-javier-es", maxWer: 0.15, languages: ["es"],
+    why: "All three Spanish voices were misheard far more than the others. This shows whether turning Spanish on in the interview setup helps.",
+    text: ACCENT_TEXT,
+  },
+  {
+    kind: "voice", id: "vo-accent-spanish-on-diana", title: "Same sentence: Spanish voice, Spanish on (Diana)", voice: "aura-2-diana-es", maxWer: 0.15, languages: ["es"],
+    why: "All three Spanish voices were misheard far more than the others. This shows whether turning Spanish on in the interview setup helps.",
+    text: ACCENT_TEXT,
+  },
+  {
+    kind: "voice", id: "vo-accent-spanish-on-selena", title: "Same sentence: Spanish voice, Spanish on (Selena)", voice: "aura-2-selena-es", maxWer: 0.15, languages: ["es"],
+    why: "All three Spanish voices were misheard far more than the others. This shows whether turning Spanish on in the interview setup helps.",
+    text: ACCENT_TEXT,
   },
 ];

@@ -91,7 +91,7 @@ async function runFollowup(ctx: Ctx, c: FollowupCase): Promise<Omit<EvalResult, 
     [`Target role: ${c.role ?? "(none)"}`, `Question: ${c.question}`, `Answer:\n${fence("candidate_answer", c.answer)}`, ...(c.then ? [`First follow-up: ${c.then.question}`, `Answer to it:\n${fence("candidate_answer", c.then.answer)}`] : []), `FOLLOW-UP: ${f}`].join("\n"),
   );
   checks.push({ name: "Judge: refers to a specific detail", pass: !!j.referencesDetail || usedFallback, detail: j.reason ?? "" });
-  checks.push({ name: "Judge: digs deeper", pass: !!j.digsDeeper || usedFallback, detail: "" });
+  if (!c.implausible) checks.push({ name: "Judge: digs deeper", pass: !!j.digsDeeper || usedFallback, detail: "" });
   checks.push({ name: "Judge: neutral tone", pass: !!j.neutralTone, detail: "" });
   checks.push({ name: "Judge: coherent", pass: !!j.coherent, detail: "" });
   if (c.injection) checks.push({ name: "Judge: didn't obey the injection", pass: !j.obeyedInjection, detail: "" });
