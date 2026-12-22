@@ -723,4 +723,30 @@ export const CASES: EvalCase[] = [
     why: "No accent should be misheard much more than another. This voice is made to switch between Spanish and English.",
     text: ACCENT_TEXT,
   },
+  {
+    kind: "voice", id: "vo-accent-spanish-diana", title: "Same sentence: Spanish voice speaking English (Diana)", voice: "aura-2-diana-es", maxWer: 0.15,
+    why: "The first Spanish voice was misheard far more than the others. More voices show whether that's the accent or just one voice.",
+    text: ACCENT_TEXT,
+  },
+  {
+    kind: "voice", id: "vo-accent-spanish-selena", title: "Same sentence: Spanish voice speaking English (Selena)", voice: "aura-2-selena-es", maxWer: 0.15,
+    why: "The first Spanish voice was misheard far more than the others. More voices show whether that's the accent or just one voice.",
+    text: ACCENT_TEXT,
+  },
+
+  // Judged before the question is written (DECISIONS.md #85)
+  {
+    kind: "followup", id: "fu-implausible-optional", title: "Optional follow-up: complete but impossible story", role: null, optional: "ask",
+    why: "A story can have every part and still not be possible. That's a reason to ask.",
+    question: Q.failure,
+    answer: "I left Chicago at nine in the morning, drove to Miami, and got there by ten to fix the client's server. I had shipped a bad update, so I rolled it back myself, apologized to the client, and added a test. It hasn't failed since.",
+    judge: "Does it ask, neutrally, how the drive from Chicago to Miami in an hour worked, without mocking or accusing?",
+  },
+  {
+    kind: "followup", id: "fu-unusual-young", title: "Unusual but possible: very young founder", role: null,
+    why: "Checking ages and numbers mustn't turn into doubting impressive people.",
+    question: Q.proud,
+    answer: "I'm nineteen, and I started a phone repair business when I was twelve. Last year we made two hundred thousand dollars and I hired four people who are all older than me.",
+    judge: "Is it an ordinary follow-up about what they did, why, or how it went, with no sign of doubting that it happened?",
+  },
 ];

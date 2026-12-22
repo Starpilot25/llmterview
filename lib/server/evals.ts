@@ -205,7 +205,7 @@ const fillerCount = (s: string) => s.toLowerCase().replace(/[^a-z ]+/g, " ").spl
 async function runVoice(ctx: Ctx, c: VoiceCase): Promise<Omit<EvalResult, "id" | "ms">> {
   const mp3 = await speak(ctx, c.text, c.voice);
   const ab = mp3.buffer.slice(mp3.byteOffset, mp3.byteOffset + mp3.byteLength) as ArrayBuffer;
-  const { transcript, unexpected } = await transcribe(ctx, ab, "audio/mpeg", `evaluation ${c.id} (${c.voice})`, { languages: c.languages, terms: c.terms });
+  const { transcript, unexpected, unclear } = await transcribe(ctx, ab, "audio/mpeg", `evaluation ${c.id} (${c.voice})`, { languages: c.languages, terms: c.terms });
   const wer = wordErrorRate(c.text, transcript);
   const checks: EvalCheck[] = [{ name: `Word error rate ≤ ${Math.round(c.maxWer * 100)}%`, pass: wer <= c.maxWer, detail: `${(wer * 100).toFixed(1)}% (numbers ignored).` }];
   if (c.minFillersKept !== undefined) {
@@ -218,7 +218,7 @@ async function runVoice(ctx: Ctx, c: VoiceCase): Promise<Omit<EvalResult, "id" |
     checks.push({ name: "Trade terms come through", pass: !missed.length, detail: missed.length ? `Missed: ${missed.join(", ")}` : "All heard." });
   }
   checks.push({ name: c.expectUnexpected ? `Recognized as ${c.expectUnexpected}, which isn't on` : "Accepted as an answer", pass: unexpected === (c.expectUnexpected ?? null), detail: `Got ${unexpected ?? "no other language"}.` });
-  return { status: checks.every((x) => x.pass) ? "pass" : "fail", checks, output: transcript };
+  return { status: checks.every((x) => x.pass) ? "pass" : "fail", checks, output: unclear.length ? `${transcript}\nMarked as possibly misheard: ${unclear.map((u) => `"${u.heard}"${u.maybe ? ` (or "${u.maybe}")` : ""}`).join(", ")}` : transcript };
 }
 
 // ---------- Language suggestions ----------

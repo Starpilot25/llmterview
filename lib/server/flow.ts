@@ -4,7 +4,7 @@ import { col, bucket } from "./firebase";
 import { claudeJson, listenAgain, logAiCall, transcribe } from "./ai";
 import { HttpError } from "./auth";
 import { getReport, getTurns, touch } from "./data";
-import { type Exchange, followupPrompt, languagesPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, termsPrompt, tonePrompt } from "../prompts";
+import { type Exchange, followupPrompt, readFollowup, languagesPrompt, PROMPT_VERSIONS, questionsPrompt, rephrasePrompt, reportPrompt, termsPrompt, tonePrompt } from "../prompts";
 import { cleanLanguages, cleanTerms, languageName, MAX_EXTRA_LANGUAGES, maxTerms, mergeTerms } from "../languages";
 import { CONDUCT, decideToneResponse, describeLoudness, MAX_IN_A_ROW, MODEL_TONES, resolveTone, type EndReason, type Loudness, type ModelTone, type Tone } from "../tone";
 import { MODELS, sttCost } from "../pricing";
@@ -343,12 +343,7 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ta
       maxTokens: 1000,
       timeoutMs: 12000,
       reasoning: { effort: "low", thinking: "off" },
-      validate: (x) => {
-        if (optional && (x as { ask?: unknown }).ask !== true) return null;
-        const f = (x as { followup?: unknown }).followup;
-        if (typeof f !== "string" || f.trim().length < 5) throw new Error("No follow-up");
-        return f.trim().replace(/\s+/g, " ");
-      },
+      validate: (x) => readFollowup(x, optional),
     });
   const check = (f: string) => followupProblem(f) ?? (talk.some((x) => repeatsQuestion(f, x.question)) ? "repeats an earlier question" : null);
   if (optional) {

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allAnswered, changedRules, cleanRules, DEFAULT_RULES, departures, EARLIER_RULES, followupRange, RULE_KEYS, rulesLabel, rulesOf, SPEC_RULES } from "../lib/rules";
 import { decideToneResponse, RESPECT_LINE, TONE_LINES, type Tone } from "../lib/tone";
-import { followupPrompt } from "../lib/prompts";
+import { followupPrompt, readFollowup } from "../lib/prompts";
 import { closeWav, wavReader } from "../lib/client/pcm";
 
 test("the spec set departs from nothing, and the default only over insults", () => {
@@ -59,10 +59,30 @@ test("an interview is complete once every question has its required follow-up", 
 test("the prompt offers a choice only when a follow-up is optional", () => {
   const talk = [{ question: "Q1?", answer: "A1" }];
   assert.doesNotMatch(followupPrompt(null, talk).user, /"ask"/);
-  assert.match(followupPrompt(null, talk, true).user, /"ask": false/);
+  assert.match(followupPrompt(null, talk, true).user, /"ask": true or false/);
   const second = followupPrompt(null, [...talk, { question: "Q2?", answer: "A2" }], true).user;
   assert.match(second, /SECOND follow-up/);
   assert.match(second, /You followed up: "Q2\?"/);
+  assert.match(second, /"passedOver"/);
+  assert.doesNotMatch(followupPrompt(null, talk, true).user, /"passedOver"/);
+});
+
+test("the model judges the answer before it writes the question", () => {
+  const p = followupPrompt(null, [{ question: "Q1?", answer: "A1" }], true).user.split("Reply with JSON only")[1];
+  const at = ["impossible", "missing", "ask", "refersTo", "followup"].map((k) => p.indexOf(`"${k}":`));
+  assert.ok(at.every((n, i) => n > (at[i - 1] ?? -1)), at.join());
+});
+
+test("an optional follow-up needs a reason and is dropped if the last one was passed over", () => {
+  const r = { impossible: "", missing: "the result", ask: true, refersTo: "x", followup: " How did it  end? " };
+  assert.equal(readFollowup(r, true), "How did it end?");
+  assert.equal(readFollowup({ ...r, missing: "" }, true), null);
+  assert.equal(readFollowup({ ...r, missing: "None." }, true), null);
+  assert.equal(readFollowup({ ...r, missing: "", impossible: "an hour's drive to Miami" }, true), "How did it end?");
+  assert.equal(readFollowup({ ...r, passedOver: true }, true), null);
+  assert.equal(readFollowup({ ...r, ask: false }, true), null);
+  assert.equal(readFollowup({ followup: "How did it end?" }, false), "How did it end?"); // always asked
+  assert.throws(() => readFollowup({ followup: "" }, false));
 });
 
 function wav(samples: number[], rate = 24000): Uint8Array {
