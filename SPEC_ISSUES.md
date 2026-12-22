@@ -109,7 +109,7 @@ How LLMterview handles it: it ignores the link and uses only this spec and the h
 ## Conflicts with the homework brief
 
 **Phone use.** Failure cases ("on a laptop or desktop"), Setup mock-up vs the homework ("usable on a phone as well as a laptop"). A spec-compliant site fails the "Works everywhere" criterion.
-How LLMterview handles it: it supports phones and treats desktop Chrome, Edge and Safari plus phone browsers as supported.
+How LLMterview handles it: it supports phones, and any browser with the features an interview needs can start, whatever its name.
 
 **"Pauses" missing.** The homework MVP lists "answer quality, filler words, rambling, pauses." The spec has no pause measure, only time to start and answer length.
 How LLMterview handles it: it follows the spec's four measures. Long silences before an answer show up as "Time to start". It doesn't count pauses inside answers.

@@ -9,34 +9,32 @@ let ctx: AudioContext | null = null;
 let stream: MediaStream | null = null;
 let streamDeviceId: string | null = null;
 
-export type SupportResult = { ok: true; browser: string; mobile: boolean } | { ok: false; reason: string; browser: string };
+export type SupportResult = { ok: true; liveTranscript: boolean } | { ok: false; title: string; reason: string };
 
-/** Spec: supported = current Chrome, Edge and Safari. (Phones supported too, per DECISIONS.md #9.) */
-export function checkSupport(): SupportResult {
-  if (typeof window === "undefined") return { ok: false, reason: "No browser", browser: "unknown" };
-  const ua = navigator.userAgent;
-  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua));
-  let browser = "unknown";
-  if (/Edg(e|A|iOS)?\//.test(ua)) browser = "Edge";
-  else if (/Firefox|FxiOS/.test(ua)) browser = "Firefox";
-  else if (/OPR\/|Opera/.test(ua)) browser = "Opera";
-  else if (/SamsungBrowser/.test(ua)) browser = "Samsung Internet";
-  else if (/CriOS|Chrome\//.test(ua)) browser = "Chrome";
-  else if (/Safari\//.test(ua) && /Version\//.test(ua)) browser = "Safari";
-  else if (/iPhone|iPad/.test(ua)) browser = "Safari"; // in-app webviews on iOS use WebKit
+/**
+ * Decides by what the browser can do, never by its name (DECISIONS.md #20). Only what an interview can't run
+ * without blocks Start; the live transcript is display-only, so missing its features just turns it off.
+ */
+export function checkSupport(w: Window & typeof globalThis = window): SupportResult {
+  // First, because browsers hide the microphone on insecure pages
+  if (!w.isSecureContext) return { ok: false, title: "Secure connection needed.", reason: "This page must be opened over HTTPS to use the microphone." };
+  const missing: string[] = [];
+  if (!w.navigator.mediaDevices?.getUserMedia) missing.push("use the microphone");
+  if (!w.MediaRecorder) missing.push("record audio");
+  if (!w.AudioContext && !("webkitAudioContext" in w)) missing.push("play the interviewer's voice");
+  if (missing.length) return { ok: false, title: "Unsupported browser.", reason: `This browser can't ${missing.join(" or ")}. Update it, or open LLMterview in Chrome, Edge or Safari.` };
+  return { ok: true, liveTranscript: !!w.AudioWorkletNode && !!w.WebSocket };
+}
 
-  const supported = ["Chrome", "Edge", "Safari"].includes(browser);
-  const features =
-    !!navigator.mediaDevices?.getUserMedia &&
-    typeof window.MediaRecorder !== "undefined" &&
-    typeof (window.AudioContext ?? (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext) !== "undefined" &&
-    typeof window.AudioWorkletNode !== "undefined" &&
-    typeof window.WebSocket !== "undefined";
+export type MicHelpKind = "safari-mobile" | "safari-desktop" | "mobile" | "desktop";
 
-  if (!window.isSecureContext) return { ok: false, browser, reason: "This page must be opened over HTTPS to use the microphone." };
-  if (!supported) return { ok: false, browser, reason: `${browser === "unknown" ? "This browser" : browser} isn't supported. Please open LLMterview in a current version of Chrome, Edge or Safari.` };
-  if (!features) return { ok: false, browser, reason: `This version of ${browser} is missing features LLMterview needs. Please update ${browser} to the latest version.` };
-  return { ok: true, browser, mobile };
+/** Which steps to show when the microphone is blocked. Only picks wording: where that setting lives can't be feature-detected. */
+export function micHelpKind(nav: Pick<Navigator, "userAgent" | "maxTouchPoints"> = navigator): MicHelpKind {
+  const ua = nav.userAgent;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (nav.maxTouchPoints > 1 && /Macintosh/.test(ua)); // iPads say they're Macs
+  const safari = !/Edg|Chrome|CriOS|Firefox|FxiOS|OPR|OPiOS|OPT\/|SamsungBrowser/.test(ua) && (/Version\/.*Safari\//.test(ua) || /iPhone|iPad/.test(ua));
+  if (safari) return mobile ? "safari-mobile" : "safari-desktop";
+  return mobile ? "mobile" : "desktop";
 }
 
 export function audioContext(): AudioContext {

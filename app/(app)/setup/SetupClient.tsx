@@ -6,7 +6,7 @@ import { Icon } from "@/components/Icon";
 import { api, Banner } from "@/components/ui";
 import { TextField } from "@/components/TextField";
 import { MIC_PREF_KEY } from "@/lib/settings";
-import { checkSupport, getMic, listMics, startLoudness, unlockAudio, VOICE_BASELINE_KEY, watchLevel, type MicError, type SupportResult } from "@/lib/client/audio";
+import { checkSupport, getMic, listMics, micHelpKind, startLoudness, unlockAudio, VOICE_BASELINE_KEY, watchLevel, type MicError, type SupportResult } from "@/lib/client/audio";
 import { baselineFrom } from "@/lib/tone";
 import { LanguagePicker, useLanguages } from "./LanguagePicker";
 
@@ -21,7 +21,7 @@ interface Cap {
 
 type MicState = { kind: "idle" } | { kind: "asking" } | { kind: "live"; heard: boolean } | { kind: "error"; error: MicError };
 
-function MicHelp({ error, browser, mobile }: { error: MicError; browser: string; mobile: boolean }) {
+function MicHelp({ error }: { error: MicError }) {
   if (error === "notfound")
     return (
       <Banner kind="error">
@@ -35,13 +35,14 @@ function MicHelp({ error, browser, mobile }: { error: MicError; browser: string;
       </Banner>
     );
   if (error === "denied") {
+    const kind = micHelpKind();
     const steps =
-      browser === "Safari" && mobile
+      kind === "safari-mobile"
         ? ["Open the iPhone/iPad Settings app → Apps → Safari → Microphone, and choose Ask or Allow.", "Come back here, reload the page, and allow the microphone when asked."]
-        : browser === "Safari"
+        : kind === "safari-desktop"
           ? ["In the menu bar, choose Safari → Settings for This Website (or Settings → Websites → Microphone).", "Set Microphone to Allow for this site.", "Reload the page and click Check microphone."]
-          : mobile
-            ? ["Tap the icon left of the address bar → Permissions (or Site settings) → Microphone → Allow.", "If it's still blocked, check that Chrome has microphone permission in your phone's Settings → Apps → Chrome → Permissions.", "Reload the page and tap Check microphone."]
+          : kind === "mobile"
+            ? ["Tap the icon left of the address bar → Permissions (or Site settings) → Microphone → Allow.", "If it's still blocked, check that your browser has microphone permission in your phone's Settings → Apps → your browser.", "Reload the page and tap Check microphone."]
             : ["Click the icon at the left of the address bar (a lock or sliders).", "Set Microphone to Allow. If it's missing, open Site settings and allow it there.", "Also check your computer allows the browser to use the microphone (Windows: Settings → Privacy & security → Microphone; Mac: System Settings → Privacy & Security → Microphone).", "Reload the page and click Check microphone."];
     return (
       <Banner kind="error">
@@ -213,7 +214,12 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
       <div className="stack">
         {support && !support.ok ? (
           <Banner kind="error">
-            <strong>Unsupported browser.</strong> {support.reason}
+            <strong>{support.title}</strong> {support.reason}
+          </Banner>
+        ) : null}
+        {support?.ok && !support.liveTranscript ? (
+          <Banner kind="info">
+            <strong>No live transcript in this browser.</strong> You won&apos;t see your words on screen as you speak. Your answers are still recorded and transcribed for your report.
           </Banner>
         ) : null}
         {capErr ? <Banner kind="error">{capErr} <button className="btn btn-text btn-sm" onClick={loadCap}>Try again</button></Banner> : null}
@@ -274,7 +280,7 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
           ) : null}
           {mic.kind === "error" ? (
             <>
-              <MicHelp error={mic.error} browser={support?.browser ?? ""} mobile={support?.ok ? support.mobile : false} />
+              <MicHelp error={mic.error} />
               <div>
                 <button className="btn btn-tonal" onClick={() => checkMic()}>
                   <Icon name="refresh" />
@@ -329,14 +335,14 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
             <p className="muted small">
               {capReached
                 ? `Start is available again at ${resetText}.`
-                : !support?.ok
-                  ? "Open this page in Chrome, Edge or Safari to start."
+                : support && !support.ok
+                  ? "See the message at the top of this page to start."
                   : !micReady
                     ? "Finish the microphone check to start."
                     : "The interviewer will speak first. Answer out loud, and click Done answering when you're finished. Pausing never ends your turn."}
             </p>
           ) : null}
-          <p className="muted tiny">Works in current Chrome, Edge and Safari, on a computer or phone. Using headphones gives the cleanest recording.</p>
+          <p className="muted tiny">Using headphones gives the cleanest recording.</p>
         </section>
       </div>
     </main>

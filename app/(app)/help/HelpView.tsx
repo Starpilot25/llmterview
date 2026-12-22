@@ -201,7 +201,7 @@ export function HelpView({ rules }: { rules: InterviewRules }) {
             <Item icon="mic" title="It didn’t catch your answer">Move closer, or pick another microphone in Setup.</Item>
             <Item icon="error" title="The AI had a problem">It tries again by itself. If the interview still fails, it doesn&apos;t use up your daily limit.</Item>
             <Item icon="refresh" title="Connection lost">Finished answers are saved and you get a report on them. It counts toward your daily limit.</Item>
-            <Item icon="check" title="Browsers that work">Current Chrome, Edge and Safari, on a computer or phone.</Item>
+            <Item icon="check" title="Browsers that work">Tested in Chrome, Edge and Safari, on a computer or phone. Others may work too. If something doesn’t, update your browser.</Item>
           </ul>
         </section>
       </div>

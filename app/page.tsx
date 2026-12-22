@@ -117,7 +117,6 @@ export default async function Landing({ searchParams }: { searchParams: Promise<
           </section>
 
           <ul className="lp-chips" aria-label="Good to know">
-            <li>Chrome, Edge and Safari</li>
             <li>Computer or phone</li>
             <li>Up to 3 interviews a day</li>
             <li>Replay every answer later</li>
