@@ -5,7 +5,8 @@ import { addCost } from "./data";
 import { env } from "./env";
 import { anthropicCost, MODELS, sttCost, ttsCost } from "../pricing";
 import { addFillers, meanConfidence, sttLanguageParams, textOf, unexpectedLanguage } from "../languages";
-import type { AiStep, Word } from "../types";
+import { hasUnsureWord, unclearParts } from "../speech";
+import type { AiStep, Unclear, Word } from "../types";
 
 export class AiError extends Error {
   constructor(
@@ -178,6 +179,7 @@ const SURE_ENGLISH = 0.75;
  * checks whether the answer was in another language, since English mode hears Hebrew as silence.
  * Other languages on: a multilingual pass for the words, plus an English pass for "um" and "uh".
  * `unexpected` is set when the answer is in a language that isn't turned on.
+ * `unclear` lists what may have been misheard. In English only, the second pass for it runs just when a word is unsure (#81).
  */
 export async function transcribe(
   ctx: Ctx,
@@ -185,7 +187,7 @@ export async function transcribe(
   mime: string,
   audioRef: string,
   opts: { languages?: string[]; terms?: string[] } = {},
-): Promise<Heard & { unexpected: string | null }> {
+): Promise<Heard & { unexpected: string | null; unclear: Unclear[] }> {
   const languages = opts.languages ?? [];
   const terms = opts.terms ?? [];
   if (languages.length) {
@@ -194,13 +196,14 @@ export async function transcribe(
       listen(ctx, audio, mime, audioRef, [["language", "en"]], "filler words").catch(() => null), // only the filler count suffers
     ]);
     const words = addFillers(main.words, english?.words ?? []);
-    return { ...main, words, transcript: textOf(words, main.transcript, words.length !== main.words.length), unexpected: unexpectedLanguage(main.words, languages) };
+    return { ...main, words, transcript: textOf(words, main.transcript, words.length !== main.words.length), unexpected: unexpectedLanguage(main.words, languages), unclear: unclearParts(main.words, english?.words ?? null, terms) };
   }
   const english = await listen(ctx, audio, mime, audioRef, sttLanguageParams([], terms));
-  if (english.words.length && meanConfidence(english.words) >= SURE_ENGLISH) return { ...english, unexpected: null };
+  const sure = english.words.length > 0 && meanConfidence(english.words) >= SURE_ENGLISH;
+  if (sure && !hasUnsureWord(english.words)) return { ...english, unexpected: null, unclear: [] };
   const any = await listen(ctx, audio, mime, audioRef, [["language", "multi"]], "language check").catch(() => null);
-  const unexpected = any ? unexpectedLanguage(any.words, []) : null;
-  return any && unexpected ? { ...any, unexpected } : { ...english, unexpected: null };
+  const unexpected = any && !sure ? unexpectedLanguage(any.words, []) : null;
+  return any && unexpected ? { ...any, unexpected, unclear: [] } : { ...english, unexpected: null, unclear: unclearParts(english.words, any?.words ?? null, terms) };
 }
 
 /**

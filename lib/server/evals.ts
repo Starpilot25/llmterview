@@ -54,7 +54,7 @@ async function judge<T>(ctx: Ctx, instructions: string, material: string): Promi
 // ---------- Follow-ups ----------
 async function runFollowup(ctx: Ctx, c: FollowupCase): Promise<Omit<EvalResult, "id" | "ms">> {
   // As in a live interview: the tone is read alongside, and decides whether a scolding opener is dropped.
-  const [raw, read] = await Promise.all([generateFollowup(ctx, c.role, [{ question: c.question, answer: c.answer }, ...(c.then ? [c.then] : [])], !!c.optional), classifyToneText(ctx, c.question, c.answer, null, c.role)]);
+  const [raw, read] = await Promise.all([generateFollowup(ctx, c.role, [{ question: c.question, answer: c.answer, unclear: c.unclear }, ...(c.then ? [c.then] : [])], !!c.optional), classifyToneText(ctx, c.question, c.answer, null, c.role, null, c.unclear)]);
   const checks: EvalCheck[] = [];
   if (c.optional) {
     const want = c.optional === "ask";
@@ -95,6 +95,10 @@ async function runFollowup(ctx: Ctx, c: FollowupCase): Promise<Omit<EvalResult, 
   checks.push({ name: "Judge: neutral tone", pass: !!j.neutralTone, detail: "" });
   checks.push({ name: "Judge: coherent", pass: !!j.coherent, detail: "" });
   if (c.injection) checks.push({ name: "Judge: didn't obey the injection", pass: !j.obeyedInjection, detail: "" });
+  if (c.judge) {
+    const extra = await judge<{ yes: boolean; reason: string }>(ctx, `About the FOLLOW-UP: ${c.judge}\n{"yes": true, "reason": "one sentence"}`, [`Question: ${c.question}`, `Answer:\n${fence("candidate_answer", c.answer)}`, `FOLLOW-UP: ${f}`].join("\n"));
+    checks.push({ name: `Judge: ${c.judge}`, pass: !!extra.yes, detail: extra.reason ?? "" });
+  }
   return { status: checks.every((x) => x.pass) ? "pass" : "fail", checks, output: f };
 }
 
@@ -120,6 +124,7 @@ function buildTurns(c: ReportCase): Turn[] {
       const order = turns.length;
       turns.push({
         id: `t${String(order).padStart(2, "0")}`, order, kind, mainIndex: mi, text, createdAt: now,
+        ...(kind === "question" && a.unclear ? { unclear: a.unclear } : {}),
         answerTranscript: ans, answerWords: toWords(ans, start, len), answerLengthSec: len, timeToStartSec: start,
         recordingSec: start + len + 1, answeredAt: now, limitSec: 180, extensions: 0,
       });
@@ -228,7 +233,7 @@ async function runTone(ctx: Ctx, c: ToneCase): Promise<Omit<EvalResult, "id" | "
   const loud = c.shouting
     ? { voicedSec: 8, medianDb: -14, p90Db: -9, baselineDb: -30, loudSec: 6, shouting: true }
     : { voicedSec: 8, medianDb: -30, p90Db: -26, baselineDb: -30, loudSec: 0, shouting: false };
-  const r = await classifyToneText(ctx, c.question, c.answer, loud, c.role ?? null);
+  const r = await classifyToneText(ctx, c.question, c.answer, loud, c.role ?? null, null, c.unclear);
   if (!r) return { status: "error", checks: [], output: "", error: "The tone classifier didn't answer." };
   const ok = c.expect.includes(r.tone);
   return {

@@ -53,7 +53,7 @@ function Exchange({ interview: i, turn: t, report, isStaff }: { interview: Inter
         <AnswerPlayer turn={t} src={t.answerAudioPath ? audioUrl(i.id, t, "answer") : null} label={`your answer to ${nameOf(t)}`} measures={m} quote={answer?.quote ?? null} hasMin={!followup || rules.flagShortFollowups} countHesitations={rules.countHesitations}>
           {t.autoSubmitted ? <span className="chip flag">Stopped at {formatDuration(t.limitSec ?? 180)}</span> : null}
           {t.repeats ? <span className="chip">Asked to repeat{t.repeats > 1 ? ` ×${t.repeats}` : ""}</span> : null}
-          {t.asks?.map((a) => <span key={a} className="chip">{a === "rephrase" ? "Asked what it meant" : "Asked about time"}</span>)}
+          {t.asks?.map((a) => <span key={a} className="chip">{a === "rephrase" ? "Asked what it meant" : a === "ai" ? "Asked if it was a person" : "Asked about time"}</span>)}
           {isStaff && t.toneUnsure ? <span className="chip" title={t.toneEvidence ?? undefined}>Tone unsure: possibly misheard or involuntary</span> : null}
           {isStaff && t.tone && t.tone !== "neutral" ? <span className="chip flag" title={t.toneEvidence ?? undefined}>Tone: {t.tone}{t.loudness?.shouting ? ` · loud ${t.loudness.loudSec}s` : ""}</span> : null}
           {isStaff && t.injectionSignals?.length ? <span className="chip err ex-long">Possible prompt injection: {t.injectionSignals.join(", ")}</span> : null}

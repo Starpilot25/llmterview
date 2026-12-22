@@ -33,6 +33,12 @@ export interface Word {
   l?: string; // language code, when it isn't English
 }
 
+/** Part of an answer that may have been misheard, and what a second transcription heard there (null if there was none). */
+export interface Unclear {
+  heard: string;
+  maybe: string | null;
+}
+
 export interface Turn {
   id: string; // "t00", "t01", ...
   order: number;
@@ -44,6 +50,7 @@ export interface Turn {
   questionAudioPath?: string | null;
   answerTranscript?: string | null;
   answerWords?: Word[] | null;
+  unclear?: Unclear[] | null; // parts that may have been misheard, so nothing is built on them
   answerAudioPath?: string | null;
   answerAudioMime?: string | null;
   recordingSec?: number | null; // question end -> Done answering
@@ -65,8 +72,9 @@ export interface Turn {
   simplerText?: string | null; // the question in simpler words, if the candidate asked what it means
   simplerAudioPath?: string | null;
   timeAudioPath?: string | null;
+  aiAudioPath?: string | null; // "I'm an AI" reply
   englishAudioPath?: string | null; // "please answer in English"
-  asks?: ("rephrase" | "time")[] | null; // what the candidate asked about this question
+  asks?: ("rephrase" | "time" | "ai")[] | null; // what the candidate asked about this question
   toneNote?: string | null; // what the interviewer said about the previous answer's tone, before this question
 }
 

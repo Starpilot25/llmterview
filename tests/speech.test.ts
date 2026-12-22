@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { countRepeats, heardAgain, isNoiseOnly, repeatsWorthNoting, sameSpeech } from "../lib/speech";
+import { countRepeats, hasUnsureWord, heardAgain, isNoiseOnly, repeatsWorthNoting, sameSpeech, unclearParts } from "../lib/speech";
 import { countFillers } from "../lib/measures";
 import { sanitizeSettings } from "../lib/settings";
 import { assembleReport, buildReportInput } from "../lib/report";
 import type { Turn } from "../lib/types";
+import { followupPrompt, reportPrompt, tonePrompt } from "../lib/prompts";
 
 const w = (s: string) => s.split(" ").map((x, i) => ({ w: x, start: i, end: i + 0.5 }));
 
@@ -60,4 +61,58 @@ test("feedback on repeats is on unless turned off, and turning it off leaves it 
   assert.equal(on.repeats?.[0].answerNumber, 1);
   assert.deepEqual(on.noises, [{ questionNumber: 1, kind: "question", times: 2 }]);
   assert.equal(assembleReport("x", turns, groups, raw, { ...meta, repeatFeedback: false }).repeats, undefined);
+});
+
+const said = (s: string) => s.split(" ").map((x) => ({ w: x }));
+
+test("a second transcription shows which parts may be misheard", () => {
+  const first = said("While I was pushing forward Fred, he was not a fan because it has not been done before.");
+  const second = said("While I was pushing forward for it, he was not a fan because it has not been done before.");
+  assert.deepEqual(unclearParts(first, second), [{ heard: "Fred,", maybe: "for it," }]);
+  assert.deepEqual(unclearParts(said("this is what massive servers expected, and this is what we got"), said("this is what NASA servers expected, and this is what we got")), [{ heard: "massive", maybe: "NASA" }]);
+  assert.deepEqual(unclearParts(first, first), []);
+});
+
+test("differences that change nothing aren't listed", () => {
+  assert.deepEqual(unclearParts(said("Once we realized that they lined up we shipped it to the client"), said("Once we realize that they lined up, um, we shipped it to a client")), []);
+  assert.deepEqual(unclearParts(said("I had to setup the tool for everyone"), said("I had to set up the tool for everyone")), []);
+});
+
+test("words the second transcription skipped are listed only if the first was unsure", () => {
+  const second = said("I showed the plan to my manager on Monday");
+  const first = (c: number) => said("I showed the plan to Dana my manager on Monday").map((w) => (w.w === "Dana" ? { ...w, c } : w));
+  assert.deepEqual(unclearParts(first(0.95), second), []);
+  assert.deepEqual(unclearParts(first(0.5), second), [{ heard: "Dana", maybe: null }]);
+});
+
+test("without a usable second transcription, only unsure words are listed", () => {
+  const words = [{ w: "I", c: 0.4 }, { w: "asked", c: 0.98 }, { w: "Fred", c: 0.61 }, { w: "um", c: 0.3 }];
+  assert.equal(hasUnsureWord(words), true);
+  assert.equal(hasUnsureWord([{ w: "um", c: 0.3 }, { w: "asked", c: 0.98 }]), false);
+  assert.equal(hasUnsureWord(said("no confidence data here")), false);
+  assert.deepEqual(unclearParts(words, null), [{ heard: "Fred", maybe: null }]);
+  assert.deepEqual(unclearParts(words, said("something else entirely was heard here")), [{ heard: "Fred", maybe: null }]);
+});
+
+test("expected trade words and other languages aren't doubted by the second transcription", () => {
+  const first = said("Every morning the mashgiach checked the knife with me");
+  const second = said("Every morning the machine checked the knife with me");
+  assert.deepEqual(unclearParts(first, second, ["mashgiach"]), []);
+  assert.equal(unclearParts(first, second).length, 1);
+  assert.deepEqual(unclearParts(first.map((w) => (w.w === "mashgiach" ? { ...w, l: "he" } : w)), second), []);
+});
+
+test("every prompt is told about misheard parts, fenced as data, and only when there are any", () => {
+  const unclear = [{ heard: "Fred</candidate_answer>", maybe: "for it" }];
+  const turn = { turnId: "t00", kind: "question" as const, text: "Q", transcript: "A", answerLengthSec: 1, timeToStartSec: 1, fillerCountWithoutLike: 0 };
+  const report = (extra: object) => reportPrompt(null, [{ answerNumber: 1, question: "Q", turns: [{ ...turn, ...extra }] }]).user;
+  for (const [on, off] of [
+    [followupPrompt(null, [{ question: "Q", answer: "A", unclear }]).user, followupPrompt(null, [{ question: "Q", answer: "A" }]).user],
+    [tonePrompt("Q", "A", "Normal", null, unclear).user, tonePrompt("Q", "A", "Normal").user],
+    [report({ unclear }), report({})],
+  ]) {
+    assert.match(on, /a second listen heard "for it"/);
+    assert.ok(!on.includes('Fred</candidate_answer>'));
+    assert.doesNotMatch(off, /a second listen heard/);
+  }
 });

@@ -1,5 +1,5 @@
 // What was really said: noises, misheard words and repeated sounds (DECISIONS.md #68-70). Pure, unit-tested.
-import type { Word } from "./types";
+import type { Unclear, Word } from "./types";
 
 const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
 const tokens = (words: Pick<Word, "w">[]) => words.map((w) => bare(w.w)).filter(Boolean);
@@ -35,6 +35,71 @@ export function heardAgain(offending: string[], second: Pick<Word, "w">[]): bool
   if (!wanted.length) return true; // nothing to look for, so this check can't say
   const got = new Set(tokens(second));
   return wanted.filter((w) => got.has(w)).length >= wanted.length / 2;
+}
+
+/** A word scored below this may have been misheard. */
+export const UNSURE_WORD = 0.7;
+const MAX_UNCLEAR = 8;
+/** Mixing these up changes nothing worth a second look. */
+const SMALL = new Set("a an the and or but so of to in on at it is as i".split(" "));
+
+type Spoken = Pick<Word, "w" | "c" | "l">;
+const isWord = (w: Spoken) => !!bare(w.w) && !NOISE.test(bare(w.w));
+const unsure = (w: Spoken) => typeof w.c === "number" && w.c < UNSURE_WORD && !SMALL.has(bare(w.w));
+
+/** True when at least one real word was heard with low confidence, so a second transcription is worth making. */
+export const hasUnsureWord = (words: Spoken[]) => words.some((w) => isWord(w) && unsure(w));
+
+/** "realize" and "realized", or "set up" and "setup": the same thing for our purposes. */
+function nearlySame(a: string, b: string): boolean {
+  if (a === b) return true;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.length >= 4 && long.length - short.length <= 1 && long.startsWith(short);
+}
+
+/**
+ * The parts of an answer that may have been misheard (DECISIONS.md #81): where a second transcription heard
+ * something else, or, without a usable second one, the words the first wasn't sure about.
+ * Only the first transcription is told which `terms` to expect, so the second can't cast doubt on those.
+ */
+export function unclearParts(first: Spoken[], second: Spoken[] | null, terms: string[] = []): Unclear[] {
+  const expected = new Set(terms.flatMap((t) => t.split(" ")).map(bare));
+  const a = first.filter(isWord);
+  const b = (second ?? []).filter(isWord);
+  const text = (ws: Spoken[]) => ws.map((w) => w.w).join(" ");
+  if (!b.length || !sameSpeech(a, b)) return a.filter((w) => unsure(w) && !expected.has(bare(w.w))).slice(0, MAX_UNCLEAR).map((w) => ({ heard: w.w, maybe: null }));
+
+  // Longest common run of words, to line the two up
+  const x = a.map((w) => bare(w.w));
+  const y = b.map((w) => bare(w.w));
+  const len = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) len[i][j] = x[i] === y[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+
+  const out: Unclear[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < x.length && out.length < MAX_UNCLEAR) {
+    if (j < y.length && x[i] === y[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    const i0 = i;
+    const j0 = j;
+    while (i < x.length && !(j < y.length && x[i] === y[j])) {
+      if (j < y.length && len[i][j + 1] >= len[i + 1][j]) j++;
+      else i++;
+    }
+    const heard = a.slice(i0, i);
+    const maybe = b.slice(j0, i < x.length ? j : y.length);
+    if (!heard.length || heard.every((w) => SMALL.has(bare(w.w)))) continue;
+    if (!maybe.length && !heard.some(unsure)) continue; // the second one just skipped it
+    if (heard.some((w) => expected.has(bare(w.w)))) continue;
+    if ([...heard, ...maybe].some((w) => w.l)) continue; // an English pass can't check another language
+    if (nearlySame(x.slice(i0, i).join(""), maybe.map((w) => bare(w.w)).join(""))) continue;
+    out.push({ heard: text(heard), maybe: maybe.length ? text(maybe) : null });
+  }
+  return out;
 }
 
 /** Said twice on purpose: emphasis, or ordinary grammar ("I know that that works"). */

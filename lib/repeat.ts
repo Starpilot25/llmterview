@@ -40,11 +40,23 @@ export function isRepeatRequest(utterance: string): boolean {
 }
 
 /** Other short things a candidate may ask instead of answering (DECISIONS.md #58). */
-export type AskKind = "repeat" | "rephrase" | "time" | "skip";
+export type AskKind = "repeat" | "rephrase" | "time" | "skip" | "ai";
 
 const OPEN = "(?:(?:wait|actually|well|but)\\s+)?";
 const END = "(?:\\s+(?:please|exactly|again|for me|here|sorry))*";
 const THIS = "(?:this|that|it|this one|that one|this question|that question|the question|the follow ?up)";
+const BOT = "(?:(?:a|an)\\s+)?(?:(?:real|actual|live)\\s+)*(?:human being|human|person|bot|chat ?bot|robot|machine|computer|ai|a i|recording|real)";
+const PERSON = "(?:(?:a|an|the|any|some|another)\\s+)?(?:(?:real|actual|live|human)\\s+)*(?:human being|human|person|people|someone|somebody|interviewer|recruiter)";
+/** "Are you a bot?" and "Can I talk to a person?" get the same honest reply (DECISIONS.md #83). */
+const AI_ASK = `(?:${[
+  `are you (?:actually |really |just |even )?${BOT}(?: or ${BOT})?`,
+  `(?:is this|am i (?:talking|speaking) (?:to|with)) (?:actually |really |just )?${BOT}(?: or ${BOT})?`,
+  `is there ${PERSON}(?: (?:here|there|i can (?:talk|speak) (?:to|with)))?`,
+  `(?:(?:can|could|may) i (?:please )?|let me |i want to |i need to |i'?d (?:like|prefer) to |i'?d rather |i would (?:like|prefer) to |i would rather )(?:talk|speak) (?:to|with) ${PERSON}(?: instead)?`,
+  `(?:i want|i need|i'?d like|i would like|i'?d prefer) ${PERSON}(?: instead)?`,
+  `(?:(?:can|could|would|will) you (?:please )?)?(?:get|give|connect|transfer) me (?:to |with )?${PERSON}`,
+  `schedule me an appointment with ${PERSON}`,
+].join("|")})`;
 const ASKS: { kind: AskKind; core: string[] }[] = [
   {
     kind: "rephrase",
@@ -76,6 +88,7 @@ const ASKS: { kind: AskKind; core: string[] }[] = [
       "(?:(?:can|could|may) we |let'?s )(?:please )?(?:move on|go to the next (?:one|question))(?: to the next (?:one|question))?",
     ],
   },
+  { kind: "ai", core: [`${AI_ASK}(?:${END} ${AI_ASK})?`] },
 ];
 const ASK_RES = ASKS.map((a) => ({ kind: a.kind, re: new RegExp(`^${LEAD}${OPEN}(?:${a.core.join("|")})${END}$`) }));
 
@@ -86,4 +99,5 @@ export function askKind(utterance: string): AskKind | null {
   return ASK_RES.find((a) => a.re.test(n))?.kind ?? (isRepeatRequest(utterance) ? "repeat" : null);
 }
 
+export const AI_LINE = "I'm an AI, and this is a practice interview, so there's no person I can bring in. Go ahead with your answer whenever you're ready.";
 export const TIME_LINE = "You have up to 3 minutes for each answer, and pausing is fine. Go ahead whenever you're ready.";

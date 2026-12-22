@@ -4,18 +4,18 @@ import { loadVisibleInterview, touch } from "@/lib/server/data";
 import { speakStream, AiError } from "@/lib/server/ai";
 import type { Turn } from "@/lib/types";
 import { spokenIntro } from "@/lib/turnLabels";
-import { TIME_LINE } from "@/lib/repeat";
+import { AI_LINE, TIME_LINE } from "@/lib/repeat";
 import { ENGLISH_LINE } from "@/lib/languages";
 
 export const maxDuration = 30;
 
-// Audio is only ever served through here, after an access check (spec P2). kind=question|answer|simpler|time|english.
+// Audio is only ever served through here, after an access check (spec P2). kind=question|answer|simpler|time|ai|english.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; turnId: string }> }) {
   try {
     const v = await apiViewer();
     const { id, turnId } = await params;
     const asked = new URL(req.url).searchParams.get("kind");
-    const kind = asked === "answer" || asked === "simpler" || asked === "time" || asked === "english" ? asked : "question";
+    const kind = asked === "answer" || asked === "simpler" || asked === "time" || asked === "ai" || asked === "english" ? asked : "question";
     const i = await loadVisibleInterview(v, id);
     const ref = col.turns(i.id).doc(turnId);
     const snap = await ref.get();
@@ -39,6 +39,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       if (i.ownerUid !== v.uid || i.status !== "in_progress") throw new HttpError(404, "No audio for this question.");
       const line =
         kind === "time" ? TIME_LINE
+        : kind === "ai" ? AI_LINE
         : kind === "english" ? ENGLISH_LINE
         : kind === "simpler" ? `${t.simplerText === t.text ? "Here's the question again." : "Let me put it more simply."} ${t.simplerText}`
         : `${spokenIntro(t.toneNote, t.kind, t.mainIndex, i.numQuestions, t.followupNumber)} ${t.text}`;

@@ -25,8 +25,8 @@ interface PTurn {
   simplerText?: string | null;
 }
 
-/** What the interviewer says aloud for a turn: the question, a simpler wording of it, the time limit, or a request for English. */
-type Clip = "question" | "simpler" | "time" | "english";
+/** What the interviewer says aloud for a turn: the question, a simpler wording of it, the time limit, that it's an AI, or a request for English. */
+type Clip = "question" | "simpler" | "time" | "ai" | "english";
 
 type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "ending" | "failed" | "error";
 
@@ -371,7 +371,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
     repeatRef.current = repeatQuestion;
   }, [repeatQuestion]);
 
-  // "What do you mean?", "How long do I have?", "Skip": what was recorded so far is thrown away, the interviewer replies,
+  // "What do you mean?", "How long do I have?", "Are you a bot?", "Skip": what was recorded so far is thrown away, the interviewer replies,
   // and the answer starts again (or the next question begins).
   const askQuestion = useCallback(
     async (ask: Exclude<AskKind, "repeat">) => {
@@ -398,8 +398,8 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
         await speak(res.turn);
         return;
       }
-      setRepeatNote(ask === "time" ? "You have up to 3 minutes for each answer. Your answer starts again now." : "Here's the question in simpler words. Your answer starts again after it.");
-      await speak(res.turn, ask === "time" ? "time" : "simpler");
+      setRepeatNote(ask === "time" ? "You have up to 3 minutes for each answer. Your answer starts again now." : ask === "ai" ? "You're talking to an AI, and this is practice. Your answer starts again now." : "Here's the question in simpler words. Your answer starts again after it.");
+      await speak(res.turn, ask === "rephrase" ? "simpler" : ask === "ai" ? "ai" : "time");
     },
     [goToReport, id, speak, withRetry],
   );

@@ -13,7 +13,7 @@ import { heardAgain, isNoiseOnly, sameSpeech } from "../speech";
 import { sanitizeSettings } from "../settings";
 import { askKind, type AskKind } from "../repeat";
 import { assembleReport, buildReportInput, reportSummary, validateRawReport } from "../report";
-import type { Interview, Report, Turn, Word } from "../types";
+import type { Interview, Report, Turn, Unclear, Word } from "../types";
 import { ANSWER_MAX_SEC } from "../types";
 import { allAnswered, followupRange, rulesOf } from "../rules";
 import { EXTRA_TIME_SEC } from "../settings";
@@ -127,7 +127,7 @@ export async function submitAnswer(
       await logAiCall({ ...ctx, step: "transcription", promptVersion: null, model: `${MODELS.stt} (live streaming)`, input: `${Math.round(input.liveSec)} s of live audio for the on-screen transcript (${turn.id})`, output: null, responseMs: 0, costUsd: sttCost(input.liveSec, true, { multilingual: !!i.languages?.length, terms: !!i.terms?.length }), error: null });
     }
     // Saved while it's being transcribed, so the interviewer can reply sooner (spec I4)
-    const [{ transcript, words, durationSec, unexpected }] = await Promise.all([transcribe(ctx, input.audio, mime, `gs://${path}`, { languages: i.languages, terms: i.terms }), saved]);
+    const [{ transcript, words, durationSec, unexpected, unclear }] = await Promise.all([transcribe(ctx, input.audio, mime, `gs://${path}`, { languages: i.languages, terms: i.terms }), saved]);
     if (!transcript.trim() || !words.length) return nothingHeard();
     if (isNoiseOnly(words)) return nothingHeard(true);
     // A whole answer in a language that isn't turned on: ask for English, with no warning and no tone check.
@@ -150,6 +150,7 @@ export async function submitAnswer(
     const update: Partial<Turn> = {
       answerTranscript: transcript,
       answerWords: words,
+      unclear,
       answerAudioPath: path,
       answerAudioMime: mime,
       recordingSec: Math.round(recordingSec * 10) / 10,
@@ -174,7 +175,7 @@ export async function submitAnswer(
   const toneP: Promise<Tone | "noise" | null> = turn.tone ? Promise.resolve(turn.tone) : classifyTone(ctx, i.id, turn, i.targetRole, again);
   // The "words" turned out to be sounds: take the answer back and ask again.
   const onlyNoise = async (): Promise<SubmitResult> => {
-    await col.turns(i.id).doc(turn.id).update({ answerTranscript: null, answerWords: null, answeredAt: null, answerLengthSec: null, timeToStartSec: null, injectionSignals: null });
+    await col.turns(i.id).doc(turn.id).update({ answerTranscript: null, answerWords: null, unclear: null, answeredAt: null, answerLengthSec: null, timeToStartSec: null, injectionSignals: null });
     return nothingHeard(true);
   };
   const earlierTones = turns.filter((t) => t.order < turn.order).map((t) => t.tone);
@@ -201,7 +202,7 @@ export async function submitAnswer(
   const moreToCome = followupsSoFar < range.max || turn.mainIndex + 1 < i.numQuestions;
   const termsP = moreToCome ? updateTerms(ctx, i, main.text, turn.answerTranscript ?? "", i.plannedQuestions[turn.mainIndex + 1] ?? null) : Promise.resolve();
   if (followupsSoFar < range.max) {
-    const talk = turns.filter((t) => t.mainIndex === turn.mainIndex).map((t) => ({ question: t.text, answer: t.answerTranscript ?? "" }));
+    const talk = turns.filter((t) => t.mainIndex === turn.mainIndex).map((t) => ({ question: t.text, answer: t.answerTranscript ?? "", unclear: t.unclear }));
     const optional = followupsSoFar >= range.min;
     const [followup, tone] = await Promise.all([generateFollowup(ctx, i.targetRole, talk, optional).catch((e: Error) => e), toneP, termsP]);
     if (tone === "noise") return onlyNoise();
@@ -270,7 +271,7 @@ export async function suggestLanguages(ctx: AiCtx, targetRole: string): Promise<
 export type AskResult = { kind: "say"; turn: ReturnType<typeof publicTurn> } | Extract<SubmitResult, { kind: "next" } | { kind: "done" }>;
 
 /**
- * The candidate asked something instead of answering (DECISIONS.md #58). "rephrase" and "time" get a short
+ * The candidate asked something instead of answering (DECISIONS.md #58). "rephrase", "time" and "ai" get a short
  * reply and the answer starts again; "skip" moves to the next main question. Safe to call again.
  */
 export async function answerAsk(i: Interview, tId: string, ask: Exclude<AskKind, "repeat">): Promise<AskResult> {
@@ -387,7 +388,7 @@ export async function generateReport(ctx: AiCtx, interviewId: string, targetRole
 
 /** Reads one answer's tone and saves it on the turn. Returns null (and logs) on any failure: tone is never worth failing an interview over. */
 export async function classifyTone(ctx: AiCtx, interviewId: string, t: Turn, targetRole: string | null, again: (() => Promise<Word[] | null>) | null): Promise<Tone | "noise" | null> {
-  const r = await classifyToneText(ctx, t.text, t.answerTranscript ?? "", t.loudness ?? null, targetRole, t.answerWords);
+  const r = await classifyToneText(ctx, t.text, t.answerTranscript ?? "", t.loudness ?? null, targetRole, t.answerWords, t.unclear);
   if (!r) return null;
   const conduct = CONDUCT.includes(r.tone as ModelTone);
   // Before an answer counts against someone, a second transcription has to agree (DECISIONS.md #68).
@@ -395,6 +396,14 @@ export async function classifyTone(ctx: AiCtx, interviewId: string, t: Turn, tar
     const second = await again();
     if (second && !sameSpeech(t.answerWords ?? [], second)) return "noise";
     if (conduct && (!second || !heardAgain(r.words, second))) Object.assign(r, { tone: "neutral", unsure: true });
+    // Nonsense has to be nonsense both times: read the second transcription too (DECISIONS.md #81).
+    if (second && r.tone === "nonsense") {
+      const reread = await classifyToneText(ctx, t.text, second.map((w) => w.w).join(" "), t.loudness ?? null, targetRole, second);
+      if (reread && reread.tone !== "nonsense") {
+        const counts = CONDUCT.includes(reread.tone as ModelTone); // heard only once, so it can't count
+        Object.assign(r, { tone: counts ? "neutral" : reread.tone, evidence: reread.evidence, unsure: counts || reread.unsure });
+      }
+    }
   }
   await col.turns(interviewId).doc(t.id).update({ tone: r.tone, toneEvidence: r.evidence, ...(r.unsure ? { toneUnsure: true } : {}) }).catch(() => {});
   t.tone = r.tone;
@@ -402,10 +411,10 @@ export async function classifyTone(ctx: AiCtx, interviewId: string, t: Turn, tar
 }
 
 /** The classifier itself (also used by the evaluation suite). */
-export async function classifyToneText(ctx: AiCtx, question: string, answer: string, loudness: Loudness | null, targetRole: string | null = null, heard: Word[] | null = null): Promise<{ tone: Tone; evidence: string | null; unsure: boolean; words: string[] } | null> {
+export async function classifyToneText(ctx: AiCtx, question: string, answer: string, loudness: Loudness | null, targetRole: string | null = null, heard: Word[] | null = null, unclear: Unclear[] | null = null): Promise<{ tone: Tone; evidence: string | null; unsure: boolean; words: string[] } | null> {
   if (!answer.trim()) return null;
   try {
-    const p = tonePrompt(question, answer, describeLoudness(loudness), targetRole);
+    const p = tonePrompt(question, answer, describeLoudness(loudness), targetRole, unclear);
     const r = await claudeJson(ctx, {
       step: "tone",
       promptVersion: PROMPT_VERSIONS.tone,

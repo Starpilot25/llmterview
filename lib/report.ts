@@ -37,6 +37,7 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[], coun
           timeToStartSec: t.timeToStartSec ?? null,
           fillerCountWithoutLike: countFillers(t.answerWords ?? [], 0, countHesitations).total,
           likes: likeIndexes(t.answerWords ?? []).map((at) => t.answerWords!.slice(Math.max(0, at - 4), at + 5).map((w, k) => (Math.max(0, at - 4) + k === at ? `*${w.w}*` : w.w)).join(" ")),
+          ...(t.unclear?.length ? { unclear: t.unclear } : {}),
           ...(t.toneUnsure ? { misheard: true } : {}),
         })),
       };

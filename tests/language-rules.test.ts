@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { composureNotes, decideToneResponse as decide, poorlyHeard, resolveTone, TONE_LINES, type Tone } from "../lib/tone";
-import { askKind } from "../lib/repeat";
+import { AI_LINE, askKind } from "../lib/repeat";
 import { dropScolding } from "../lib/safety";
 import { assembleReport, buildReportInput } from "../lib/report";
 import { tonePrompt } from "../lib/prompts";
@@ -103,4 +103,20 @@ test("after any other answer, the follow-up is spoken exactly as written", () =>
     "Let's go back to the rollback. How long did it take?",
   ]) for (const tone of ["neutral", "nervous", "joking", "angry", null]) assert.equal(dropScolding(s, tone), s);
   for (const tone of ["abusive", "hateful", "nonsense"]) assert.equal(dropScolding("That answer contains insults, so could you describe one real situation?", tone), "Could you describe one real situation?");
+});
+
+test("asking whether it's a bot, or for a person, gets the honest reply", () => {
+  for (const s of [
+    "Are you a bot?", "Are you a real person?", "Um, are you human?", "Are you an AI or a human?", "Is this a robot?", "Is this AI?", "Am I talking to a real person?", "Wait, am I speaking with a machine?",
+    "Can I talk to a human?", "Can I speak to a real person, please?", "I want to talk to a person.", "I'd rather speak with a human.", "Let me speak to someone.", "Is there a real person I can talk to?",
+    "Schedule me an appointment with a human.", "Get me a human.", "Could you please connect me to a recruiter?", "Are you a bot? I want to speak to a human.",
+  ]) assert.equal(askKind(s), "ai", s);
+  assert.match(AI_LINE, /I'm an AI/);
+});
+
+test("answers about bots and people are still answers", () => {
+  for (const s of [
+    "I wanted to talk to a person at the bank, so I called.", "I built a bot for our team.", "The customer asked me, are you a robot?", "I had to speak to someone about the schedule.",
+    "Is this a robotics question?", "I need to speak to a recruiter was what she told me.", "Are you a person who likes teamwork? That's what they asked.",
+  ]) assert.equal(askKind(s), null, s);
 });
