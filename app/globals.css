@@ -414,6 +414,8 @@ audio { width: 100%; height: 40px; }
 .steps-grid .n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-container); color: var(--on-primary-container); font-weight: 700; font-size: 14px; margin-bottom: 10px; }
 
 pre.log { white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; background: var(--field); border: 1px solid var(--outline-variant); border-radius: var(--r-sm); padding: 10px; font-family: var(--mono); font-size: 12px; margin: 0; }
+:root { --chart-structure: #008a78; }
+@media (prefers-color-scheme: dark) { :root { --chart-structure: #2ba597; } }
 .chart-legend { display: flex; gap: 16px; font-size: 13px; color: var(--on-surface-variant); flex-wrap: wrap; }
 .chart-legend i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 
@@ -514,6 +516,18 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .followup-context { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--primary-container) 55%, transparent); }
 .fc-label { font-size: 13px; font-weight: 650; color: var(--primary-text); }
 .fc-parent { font-size: 14px; color: var(--on-surface-variant); }
+
+/* ---------- Answer structure: the hint in an interview, and the guide or grade in a report ---------- */
+.hint { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.hint-body:not([hidden]), .st { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--field); }
+.hint-body { width: 100%; max-width: 520px; }
+.st-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.st-score { margin-left: auto; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.st-parts { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.st-parts > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 12px; }
+.st-parts dt { font-weight: 650; }
+.st-parts dd { margin: 0; }
+.st-parts .st-mark { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 
 /* ---------- Evaluations ---------- */
 .eval-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

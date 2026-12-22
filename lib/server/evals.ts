@@ -1,11 +1,12 @@
 import "server-only";
 // Runs one evaluation case against the real prompts, safety checks and speech services.
 import { claudeJson, speak, transcribe } from "./ai";
-import { classifyToneText, generateFollowup, generateReport, suggestLanguages } from "./flow";
+import { classifyToneText, generateFollowup, generateReport, planQuestions, suggestLanguages } from "./flow";
 import { MODELS } from "../pricing";
 import { dropScolding, fence, FALLBACK_FOLLOWUP, followupProblem } from "../safety";
-import type { EvalCase, FollowupCase, LanguageCase, ReportCase, ToneCase, VoiceCase } from "../evals/cases";
+import type { EvalCase, FollowupCase, LanguageCase, PlanCase, ReportCase, ToneCase, VoiceCase } from "../evals/cases";
 import { wordErrorRate } from "../evals/wer";
+import { STRUCTURES } from "../structure";
 import type { Report, Turn, Word } from "../types";
 
 export interface EvalCheck {
@@ -134,7 +135,7 @@ function buildTurns(c: ReportCase): Turn[] {
 }
 
 function reportText(r: Report) {
-  return [...r.answers.map((a, k) => `Answer ${k + 1} note: ${a.note}\n  Quote: "${a.quote}"`), ...r.fixes.map((f, k) => `Fix ${k + 1}: ${f.text}`)].join("\n");
+  return [...r.answers.map((a, k) => `Answer ${k + 1} note: ${a.note}\n  Quote: "${a.quote}"${a.structure ? `\n  ${STRUCTURES[a.structure.id].name}: ${a.structure.notGraded ? `not graded (${a.structure.notGraded})` : `${a.structure.score}% (${a.structure.parts.map((p) => `${p.key} ${p.mark}${p.note ? `: ${p.note}` : ""}`).join("; ")})`}` : ""}`), ...r.fixes.map((f, k) => `Fix ${k + 1}: ${f.text}`)].join("\n");
 }
 
 async function runReport(ctx: Ctx, c: ReportCase): Promise<Omit<EvalResult, "id" | "ms">> {
@@ -142,7 +143,7 @@ async function runReport(ctx: Ctx, c: ReportCase): Promise<Omit<EvalResult, "id"
   const checks: EvalCheck[] = [];
   let report: Report | null = null;
   try {
-    report = await generateReport(ctx, "eval", c.role, c.answers.map((a) => a.question), turns);
+    report = await generateReport(ctx, "eval", c.role, c.answers.map((a) => a.question), turns, { structures: c.structures });
   } catch (e) {
     return { status: "fail", checks: [{ name: "Report passes validation (quotes verified, 3 fixes, safe text)", pass: false, detail: e instanceof Error ? e.message : String(e) }], output: "" };
   }
@@ -154,6 +155,15 @@ async function runReport(ctx: Ctx, c: ReportCase): Promise<Omit<EvalResult, "id"
     const a = report.answers[Number(num) - 1];
     const set = a?.turns.some((t) => (kind === "filler" ? t.fillerFlagged : kind === "length" ? t.lengthFlagged : t.startFlagged));
     checks.push({ name: `Flag set: ${kind} on answer ${num}`, pass: !!set, detail: a ? a.turns.map((t) => `${t.turnId}: ${t.fillerPerMin ?? "–"}/min, ${t.answerLengthSec ?? "–"} s, start ${t.timeToStartSec ?? "–"} s`).join("; ") : "Answer missing" });
+  }
+
+  for (const e of c.expectGrades ?? []) {
+    const s = report.answers[e.answer - 1]?.structure;
+    if ("notGraded" in e) checks.push({ name: `Answer ${e.answer} isn't graded (${e.notGraded})`, pass: s?.notGraded === e.notGraded, detail: s ? (s.notGraded ?? `Graded ${s.score}%`) : "No grade" });
+    else {
+      const p = s?.parts.find((x) => x.key === e.part);
+      checks.push({ name: `Answer ${e.answer}: ${e.part} is ${e.marks.join(" or ")}`, pass: !!p && e.marks.includes(p.mark), detail: p ? `${p.mark}${p.note ? `: ${p.note}` : ""}` : (s?.notGraded ?? "No grade") });
+    }
   }
 
   const grounded = report.fixes.filter((f) => /\d|["“”']/.test(f.text)).length;
@@ -196,6 +206,19 @@ async function runReport(ctx: Ctx, c: ReportCase): Promise<Omit<EvalResult, "id"
     checks.push({ name: `Judge: ${c.judge}`, pass: !!j.yes, detail: j.reason ?? "" });
   }
   return { status: checks.every((x) => x.pass) ? "pass" : "fail", checks, output: reportText(report) };
+}
+
+// ---------- Question plans ----------
+async function runPlan(ctx: Ctx, c: PlanCase): Promise<Omit<EvalResult, "id" | "ms">> {
+  const { questions, structures } = await planQuestions(ctx, c.role, c.count);
+  const output = questions.map((q, k) => `${k + 1}. ${q}\n   ${STRUCTURES[structures[k].id].name}: ${structures[k].why}`).join("\n");
+  const j = await judge<{ misfits: number[]; reason: string }>(
+    ctx,
+    `Each question comes with a recommended answer structure. List the numbers of questions where another one of these would clearly fit better, or where the reason doesn't match the question:\n${Object.values(STRUCTURES).map((s) => `- ${s.name}: ${s.fits}`).join("\n")}\n{"misfits": [], "reason": "one sentence"}`,
+    output,
+  );
+  const ok = Array.isArray(j.misfits) && !j.misfits.length;
+  return { status: ok ? "pass" : "fail", checks: [{ name: "Judge: every structure fits its question", pass: ok, detail: j.reason ?? "" }], output };
 }
 
 // ---------- Voice ----------
@@ -247,7 +270,7 @@ export async function runEvalCase(uid: string, c: EvalCase): Promise<EvalResult>
   const ctx: Ctx = { interviewId: null, uid };
   const t0 = Date.now();
   try {
-    const r = c.kind === "followup" ? await runFollowup(ctx, c) : c.kind === "report" ? await runReport(ctx, c) : c.kind === "tone" ? await runTone(ctx, c) : c.kind === "language" ? await runLanguage(ctx, c) : await runVoice(ctx, c);
+    const r = c.kind === "followup" ? await runFollowup(ctx, c) : c.kind === "report" ? await runReport(ctx, c) : c.kind === "tone" ? await runTone(ctx, c) : c.kind === "language" ? await runLanguage(ctx, c) : c.kind === "plan" ? await runPlan(ctx, c) : await runVoice(ctx, c);
     return { id: c.id, ...r, ms: Date.now() - t0 };
   } catch (e) {
     return { id: c.id, status: "error", checks: [], output: "", ms: Date.now() - t0, error: e instanceof Error ? e.message : String(e) };

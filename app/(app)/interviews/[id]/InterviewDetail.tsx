@@ -9,9 +9,21 @@ import { TextField } from "@/components/TextField";
 import { RULE_KEYS, RULE_NAMES, rulesLabel, rulesOf, ruleValue } from "@/lib/rules";
 import type { ViewTurn } from "@/lib/turnPrivacy";
 import { statusLabel, type Agreement, type AiCallLog, type Interview, type Rating, type Report } from "@/lib/types";
+import { overallStructure } from "@/lib/structure";
 import { AnswerCards } from "./AnswerCards";
 import { goToAnswer, LengthChart } from "./LengthChart";
 import "./report.css";
+
+/** The interview's structure score, at the top of the report. Only for interviews that were graded. */
+function StructureSummary({ report }: { report: Report }) {
+  const { score, graded } = overallStructure(report.answers);
+  return (
+    <span className="row" style={{ gap: 8 }}>
+      <span className="chip info">{score === null ? "Structure not graded" : `Structure ${score}%`}</span>
+      <span className="muted small">{score === null ? "No answer could be graded." : graded === 1 ? "From 1 graded answer." : `Average of ${graded} graded answers.`}</span>
+    </span>
+  );
+}
 
 function Fixes({ report }: { report: Report }) {
   return (
@@ -359,6 +371,7 @@ export function InterviewDetail(props: { interview: Interview; turns: ViewTurn[]
           <div className="row">
             <span className={`chip ${i.status === "completed" ? "ok" : i.status === "failed" ? "err" : i.status === "ended_early" ? "flag" : "info"}`}>{statusLabel(i)}</span>
             {i.deletedByUser ? <span className="chip err">Deleted by user</span> : null}
+            {report?.answers.some((a) => a.structure) ? <StructureSummary report={report} /> : null}
             {props.isStaff ? (
               <span className="chip" title={i.rules ? RULE_KEYS.map((k) => `${RULE_NAMES[k]}: ${ruleValue(k, rulesOf(i))}`).join("\n") : undefined}>
                 Rules: {rulesLabel(i.rules)}

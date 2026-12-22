@@ -4,6 +4,7 @@ import { getTurns, loadOwnInterview, settleIfStale } from "@/lib/server/data";
 import { publicTurn } from "@/lib/server/flow";
 import { InterviewClient } from "./InterviewClient";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
+import { gradedStructures } from "@/lib/structure";
 
 export const metadata = { title: "Interview" };
 
@@ -22,6 +23,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ id: 
       numQuestions={i.numQuestions}
       targetRole={i.targetRole}
       languages={i.languages ?? []}
+      structures={gradedStructures(i) ?? []}
       initialTurn={last ? publicTurn(last, i.plannedQuestions ?? []) : null}
       lastAnswered={!!last?.answerTranscript}
       settings={{ ...DEFAULT_SETTINGS, ...(v.settings ?? {}) }}

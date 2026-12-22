@@ -8,6 +8,37 @@ import { statusLabel, type Interview } from "@/lib/types";
 
 type Row = Pick<Interview, "id" | "startedAt" | "targetRole" | "length" | "status" | "summary">;
 
+/** Structure scores on their own scale, under the same dates. An interview without a score leaves a gap in the line. */
+function StructureStrip({ pts, x, W, L, R }: { pts: Row[]; x: (k: number) => number; W: number; L: number; R: number }) {
+  const H = 96, T = 14, B = 14;
+  const scores = pts.map((p) => p.summary?.structureScore ?? null);
+  const known = scores.filter((s): s is number => s !== null);
+  if (!known.length) return null;
+  const y = (v: number) => T + (H - T - B) * (1 - v / 100);
+  const line = scores.map((s, k) => (s === null ? "" : `${k && scores[k - 1] !== null ? "L" : "M"}${x(k).toFixed(1)},${y(s).toFixed(1)}`)).join(" ");
+  return (
+    <>
+      <div className="chart-legend">
+        <span><i style={{ background: "var(--chart-structure)" }} />Answer structure score, %</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={known.length === 1 ? `Answer structure score: ${known[0]}% in one graded interview.` : `Answer structure score went from ${known[0]}% to ${known[known.length - 1]}% over ${known.length} graded interviews.`}>
+        {[0, 50, 100].map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" opacity=".12" />
+            <text x={L - 6} y={y(v) + 4} fontSize="11" textAnchor="end" fill="currentColor" opacity=".6">{v}</text>
+          </g>
+        ))}
+        <path d={line} fill="none" stroke="var(--chart-structure)" strokeWidth="2.5" strokeLinejoin="round" />
+        {scores.map((s, k) => (s === null ? null : (
+          <circle key={pts[k].id} cx={x(k)} cy={y(s)} r="4" fill="var(--chart-structure)">
+            <title>{`${new Date(pts[k].startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: ${s}%`}</title>
+          </circle>
+        )))}
+      </svg>
+    </>
+  );
+}
+
 function ProgressChart({ rows }: { rows: Row[] }) {
   const pts = rows
     .filter((r) => r.summary && r.summary.answers > 0)
@@ -67,6 +98,7 @@ function ProgressChart({ rows }: { rows: Row[] }) {
           </g>
         ))}
       </svg>
+      <StructureStrip pts={pts} x={x} W={W} L={L} R={R} />
     </section>
   );
 }

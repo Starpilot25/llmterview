@@ -1,4 +1,5 @@
 import type { InterviewRules } from "./rules";
+import type { Recommendation, StructureGrade } from "./structure";
 import type { ComposureNote, EndReason, Loudness, Tone } from "./tone";
 // Shared data shapes. Every record in the spec's "History and saved data" table maps to one of these.
 
@@ -90,6 +91,8 @@ export interface Interview {
   length: Length;
   numQuestions: number;
   plannedQuestions: string[];
+  structures?: Recommendation[]; // the recommended structure for each planned question; missing on older interviews
+  structureGrading?: boolean; // the owner's setting when it started
   startedAt: string;
   endedAt: string | null;
   lastActivityAt: string;
@@ -107,7 +110,7 @@ export interface Interview {
   reportStatus: "none" | "pending" | "ready" | "error";
   reportError: string | null;
   aiCostUsd: number;
-  summary: { fillerPerMin: number | null; avgAnswerSec: number | null; answers: number } | null;
+  summary: { fillerPerMin: number | null; avgAnswerSec: number | null; answers: number; structureScore?: number | null } | null;
 }
 
 export interface TurnMeasures {
@@ -138,6 +141,7 @@ export interface ReportAnswer {
   note: string;
   quote: string;
   quoteEnglish?: string | null; // translation, when the quote isn't in English
+  structure?: StructureGrade; // only when the interview started with structure grading on
   turns: TurnMeasures[];
 }
 

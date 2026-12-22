@@ -14,6 +14,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import * as basePrompts from "../lib/prompts";
 import { assembleReport, buildReportInput, validateRawReport } from "../lib/report";
 import { rulesOf } from "../lib/rules";
+import { gradedStructures } from "../lib/structure";
 import type { Interview, Report, Turn } from "../lib/types";
 
 async function main() {
@@ -32,7 +33,7 @@ async function main() {
   for (const item of data.interviews.filter((x) => x.report).slice(0, limit)) {
     const { interview, turns, report: old } = item;
     const { countHesitations, flagShortFollowups } = rulesOf(interview);
-    const groups = buildReportInput(interview.plannedQuestions, turns, countHesitations);
+    const groups = buildReportInput(interview.plannedQuestions, turns, countHesitations, gradedStructures(interview));
     const p = prompts.reportPrompt(interview.targetRole, groups);
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

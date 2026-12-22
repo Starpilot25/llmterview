@@ -10,6 +10,7 @@ import { ANSWER_MAX_SEC } from "@/lib/types";
 import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
 import { languageName } from "@/lib/languages";
 import { askKind, REPEAT_WINDOW_SEC, type AskKind } from "@/lib/repeat";
+import { STRUCTURES, type StructureId } from "@/lib/structure";
 
 const WARN_BEFORE_SEC = 30;
 
@@ -33,7 +34,33 @@ type Phase = "gate" | "loading" | "speaking" | "listening" | "processing" | "end
 type AskRes = { kind: "say"; turn: PTurn } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
 type SubmitRes = { kind: "empty"; noise?: boolean } | { kind: "language"; code: string; name: string; canAdd: boolean } | { kind: "ask"; ask: AskKind } | { kind: "next"; turn: PTurn } | { kind: "done"; status: string };
 
-export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; languages: string[]; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
+/** The recommended structure, hidden until asked for. It stays open through the question's follow-ups. */
+function StructureHint({ id, followup }: { id: StructureId; followup: boolean }) {
+  const [open, setOpen] = useState(false);
+  const s = STRUCTURES[id];
+  return (
+    <div className="hint">
+      <button type="button" className="btn btn-text btn-sm" aria-expanded={open} aria-controls="structure-hint" onClick={() => setOpen((o) => !o)}>
+        <Icon name={open ? "visibilityOff" : "visibility"} size={18} />
+        {open ? "Hide suggested structure" : "Show suggested structure"}
+      </button>
+      <div id="structure-hint" className="hint-body" hidden={!open}>
+        <strong>{s.name}</strong>
+        {followup ? <p className="muted small">This is for the whole question. In a follow-up, just add what you haven&apos;t said yet.</p> : null}
+        <dl className="st-parts">
+          {s.parts.map((p) => (
+            <div key={p.key}>
+              <dt>{p.name}</dt>
+              <dd>{p.what}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; languages: string[]; structures: StructureId[]; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
   const { interviewId: id, numQuestions } = props;
   const settings = props.settings ?? DEFAULT_SETTINGS;
   const router = useRouter();
@@ -641,6 +668,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
               <span className="muted">In simpler words:</span> {turn.simplerText}
             </p>
           ) : null}
+          {turn && props.structures[turn.mainIndex] ? <StructureHint key={turn.mainIndex} id={props.structures[turn.mainIndex]} followup={turn.kind === "followup"} /> : null}
           {/* One short announcement per phase change, so screen readers aren't interrupted by the ticking timer (WCAG 4.1.3). */}
           <p className="sr-only" role="status" aria-live="polite">
             {phase === "speaking" && turn ? `${turn.toneNote ? `${turn.toneNote} ` : ""}${turn.kind === "followup" ? `Question ${qNum} of ${numQuestions}, follow-up on your answer: ${turn.text}` : `Question ${qNum} of ${numQuestions}: ${turn.text}`}${turn.simplerText ? ` In simpler words: ${turn.simplerText}` : ""}` : phase === "listening" ? "Listening. Answer, then select Done answering." : status.title}

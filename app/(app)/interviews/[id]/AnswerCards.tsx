@@ -7,6 +7,7 @@ import { findWords } from "@/lib/timeline";
 import type { ViewTurn } from "@/lib/turnPrivacy";
 import type { Interview, Report, TurnMeasures } from "@/lib/types";
 import { AnswerPlayer, QuestionAudio } from "./AnswerPlayer";
+import { StructureBox } from "./StructureBox";
 
 /** What went wrong, by name. Nothing is said when nothing did. */
 function problems(turns: TurnMeasures[]): string[] {
@@ -105,6 +106,7 @@ export function AnswerCards({ interview: i, turns, report, isStaff }: { intervie
             <h3>{main?.text ?? a?.question}</h3>
           </div>
           {main?.skipped ? <span className="chip">Skipped</span> : null}
+          {typeof a?.structure?.score === "number" ? <span className="chip">Structure {a.structure.score}%</span> : null}
           {a ? problems(a.turns).map((p) => <span key={p} className="chip flag">{p}</span>) : null}
           <Icon name="expand" className="chev" />
         </summary>
@@ -113,6 +115,7 @@ export function AnswerCards({ interview: i, turns, report, isStaff }: { intervie
           {a && !quoteShown ? <blockquote className="quote"><span dir="auto">&ldquo;{a.quote}&rdquo;</span></blockquote> : null}
           {a?.quoteEnglish ? <p className="muted small">The quoted part in English: &ldquo;{a.quoteEnglish}&rdquo;</p> : null}
           {notes.length ? <ul className="ex-notes">{notes}</ul> : null}
+          {report && i.structures?.[q] ? <StructureBox recommended={i.structures[q]} grade={a?.structure ?? null} skipped={!!i.structureGrading && !!main?.skipped} /> : null}
           {main ? <Exchange interview={i} turn={main} report={report} isStaff={isStaff} /> : null}
           {followups.length ? (
             <div className="thread">

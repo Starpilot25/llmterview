@@ -17,6 +17,7 @@ import type { Interview, Report, Turn, Unclear, Word } from "../types";
 import { ANSWER_MAX_SEC } from "../types";
 import { allAnswered, followupRange, rulesOf } from "../rules";
 import { EXTRA_TIME_SEC } from "../settings";
+import { cleanRecommendation, gradedStructures, type Recommendation, type StructureId } from "../structure";
 
 const turnId = (order: number) => `t${String(order).padStart(2, "0")}`;
 
@@ -33,39 +34,42 @@ async function createTurn(i: Interview, order: number, kind: Turn["kind"], mainI
   return t;
 }
 
+/** Writes the main questions, with the recommended structure for each. Shared by live interviews and the evaluation suite. */
+export async function planQuestions(ctx: AiCtx, targetRole: string | null, count: number, languages: string[] = []): Promise<{ questions: string[]; structures: Recommendation[]; terms: string[] }> {
+  return claudeJson(ctx, {
+    step: "question",
+    promptVersion: PROMPT_VERSIONS.questions,
+    model: MODELS.fast,
+    ...questionsPrompt(targetRole, count, languages),
+    maxTokens: 2000,
+    timeoutMs: 20000,
+    reasoning: { effort: "low", thinking: "off" },
+    validate: (x) => {
+      const q = (x as { questions?: unknown }).questions;
+      const terms = cleanTerms((x as { terms?: unknown }).terms, maxTerms(languages));
+      if (!Array.isArray(q) || q.length < count) throw new Error("Wrong number of questions");
+      // A question given as plain text is still a question; it just comes without a pick.
+      const items = q.slice(0, count).map((y) => (typeof y === "string" ? { question: y } : (y ?? {})) as { question?: unknown; structure?: unknown; why?: unknown });
+      const questions = items.map(({ question }) => {
+        if (typeof question !== "string" || !question.trim()) throw new Error("Wrong number of questions");
+        const why = questionProblem(question);
+        if (why) throw new Error(`A planned question failed the safety check (${why})`);
+        return question.trim();
+      });
+      return { questions, structures: items.map((y) => cleanRecommendation(y.structure, y.why)), terms };
+    },
+  });
+}
+
 /** Plans the main questions and creates the first turn. Idempotent. */
 export async function prepareInterview(i: Interview): Promise<Turn> {
   const existing = await getTurns(i.id);
   if (existing.length) return existing[existing.length - 1];
   let planned = i.plannedQuestions;
   if (!planned?.length) {
-    const p = questionsPrompt(i.targetRole, i.numQuestions, i.languages);
-    const plan = await claudeJson(
-      { interviewId: i.id, uid: i.ownerUid },
-      {
-        step: "question",
-        promptVersion: PROMPT_VERSIONS.questions,
-        model: MODELS.fast,
-        ...p,
-        maxTokens: 1500,
-        timeoutMs: 20000,
-        reasoning: { effort: "low", thinking: "off" },
-        validate: (x) => {
-          const q = (x as { questions?: unknown }).questions;
-          const terms = cleanTerms((x as { terms?: unknown }).terms, maxTerms(i.languages ?? []));
-          if (!Array.isArray(q) || q.length < i.numQuestions || q.some((s) => typeof s !== "string" || !s.trim())) {
-            throw new Error("Wrong number of questions");
-          }
-          for (const s of (q as string[]).slice(0, i.numQuestions)) {
-            const why = questionProblem(s);
-            if (why) throw new Error(`A planned question failed the safety check (${why})`);
-          }
-          return { questions: (q as string[]).slice(0, i.numQuestions).map((s) => s.trim()), terms };
-        },
-      },
-    );
+    const plan = await planQuestions({ interviewId: i.id, uid: i.ownerUid }, i.targetRole, i.numQuestions, i.languages);
     planned = plan.questions;
-    await col.interviews().doc(i.id).update({ plannedQuestions: planned, terms: plan.terms });
+    await col.interviews().doc(i.id).update({ plannedQuestions: planned, structures: plan.structures, terms: plan.terms });
   }
   return createTurn({ ...i, plannedQuestions: planned }, 0, "question", 0, planned[0]);
 }
@@ -366,8 +370,9 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ta
 }
 
 /** Runs the report model and turns its reply into a Report. Shared by live interviews and the evaluation suite. */
-export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], opts: { repeatFeedback?: boolean; countHesitations?: boolean; flagShortFollowups?: boolean } = {}): Promise<Report | null> {
-  const groups = buildReportInput(plannedQuestions, turns, opts.countHesitations);
+export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], opts: { repeatFeedback?: boolean; countHesitations?: boolean; flagShortFollowups?: boolean; structures?: StructureId[] | null } = {}): Promise<Report | null> {
+  const { structures, ...meta } = opts;
+  const groups = buildReportInput(plannedQuestions, turns, opts.countHesitations, structures);
   if (!groups.length) return null;
   const p = reportPrompt(targetRole, groups);
   const raw = await claudeJson(ctx, {
@@ -380,7 +385,7 @@ export async function generateReport(ctx: AiCtx, interviewId: string, targetRole
     reasoning: { effort: "medium", thinking: "adaptive" },
     validate: validateRawReport(groups),
   });
-  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report, ...opts });
+  return assembleReport(interviewId, turns, groups, raw, { promptVersion: PROMPT_VERSIONS.report, model: MODELS.report, ...meta });
 }
 
 /** Reads one answer's tone and saves it on the turn. Returns null (and logs) on any failure: tone is never worth failing an interview over. */
@@ -479,7 +484,7 @@ export async function ensureReport(i: Interview): Promise<ReportResult> {
   const owner = (await col.accounts().doc(i.ownerUid).get()).data();
   const { repeatFeedback } = sanitizeSettings(owner?.settings);
   try {
-    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, { ...rulesOf(i), repeatFeedback }))!;
+    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, { ...rulesOf(i), repeatFeedback, structures: gradedStructures(i) }))!;
     await col.reports().doc(i.id).set(report);
     await col.interviews().doc(i.id).update({ reportStatus: "ready", reportError: null, summary: reportSummary(report) });
     return { kind: "ready", report };

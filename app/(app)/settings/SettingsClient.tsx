@@ -211,6 +211,14 @@ export function SettingsClient({ initial, account }: { initial: UserSettings; ac
             checked={s.repeatFeedback}
             onChange={(v) => save({ repeatFeedback: v }, v ? "Feedback on repeated words is on" : "Feedback on repeated words is off")}
           />
+          <Switch
+            id="structure"
+            icon="chart"
+            label="Answer structure hints and grade"
+            description="Adds a hint button to each question that shows a good way to organize your answer, such as STAR (Situation, Task, Action, Result). The report then grades how closely you followed it, whether or not you opened the hint. With this off, the report still recommends a structure for each question, without a grade."
+            checked={s.structureGrading}
+            onChange={(v) => save({ structureGrading: v }, v ? "Structure hints and grade are on" : "Structure hints and grade are off")}
+          />
         </section>
       ) : null}
 

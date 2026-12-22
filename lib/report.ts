@@ -5,6 +5,7 @@ import { reportTextProblem } from "./safety";
 import { otherLanguageShare } from "./languages";
 import { countRepeats, repeatsWorthNoting } from "./speech";
 import { composureNotes } from "./tone";
+import { overallStructure, readGrade, type StructureGrade, type StructureId } from "./structure";
 import type { ReportInputGroup } from "./prompts";
 import type { Report, ReportAnswer, ReportFix, Turn, TurnMeasures } from "./types";
 
@@ -12,7 +13,7 @@ export function answeredTurns(turns: Turn[]) {
   return turns.filter((t) => (t.answerTranscript ?? "").trim().length > 0);
 }
 
-export function buildReportInput(plannedQuestions: string[], turns: Turn[], countHesitations = false): ReportInputGroup[] {
+export function buildReportInput(plannedQuestions: string[], turns: Turn[], countHesitations = false, structures: StructureId[] | null = null): ReportInputGroup[] {
   const answered = answeredTurns(turns);
   const byMain = new Map<number, Turn[]>();
   for (const t of answered) {
@@ -28,6 +29,7 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[], coun
       return {
         answerNumber: mainIndex + 1, // the question's own number, so skipped questions leave a gap
         question: main?.text ?? plannedQuestions[mainIndex] ?? "",
+        ...(structures?.[mainIndex] ? { structure: structures[mainIndex] } : {}),
         turns: ts.map((t) => ({
           turnId: t.id,
           kind: t.kind,
@@ -59,6 +61,8 @@ interface RawAnswer {
   note: string;
   quote: string;
   quoteEnglish?: string | null;
+  structure?: unknown;
+  grade?: StructureGrade; // structure, once checked
   turns?: RawTurn[];
 }
 interface RawReport {
@@ -83,6 +87,7 @@ export function validateRawReport(groups: ReportInputGroup[]) {
       const spoken = typeof a.quote === "string" ? spokenQuote(a.quote, all) : null;
       if (!spoken) throw new Error(`Quote for answer ${g.answerNumber} is not in the transcript`);
       a.quote = spoken;
+      if (g.structure) a.grade = readGrade(g.structure, a.structure);
     }
     if (r.fixes.length < 3) throw new Error("Fewer than 3 fixes");
     for (const f of r.fixes.slice(0, 3)) {
@@ -152,7 +157,7 @@ export function assembleReport(
       };
     });
     const quoteEnglish = translation(a.quoteEnglish, a.quote);
-    return { mainIndex: byId.get(g.turns[0].turnId)!.mainIndex, question: g.question, note: a.note.trim(), quote: a.quote.trim(), ...(quoteEnglish ? { quoteEnglish } : {}), turns: measures };
+    return { mainIndex: byId.get(g.turns[0].turnId)!.mainIndex, question: g.question, note: a.note.trim(), quote: a.quote.trim(), ...(quoteEnglish ? { quoteEnglish } : {}), ...(g.structure && a.grade ? { structure: a.grade } : {}), turns: measures };
   });
   const fixes: ReportFix[] = raw.fixes.slice(0, 3).map((f) => ({ text: f.text.trim(), answerNumber: Number(f.answerNumber) }));
   const composure = composureNotes(
@@ -181,5 +186,6 @@ export function reportSummary(report: Report) {
     fillerPerMin: perMinute(totalFill, totalSec),
     avgAnswerSec: turns.length ? Math.round(totalSec / turns.length) : null,
     answers: report.answers.length,
+    structureScore: overallStructure(report.answers).score,
   };
 }

@@ -6,6 +6,7 @@ import { loadRules } from "@/lib/server/rules";
 import { prepareInterview, publicTurn } from "@/lib/server/flow";
 import { AiError } from "@/lib/server/ai";
 import { cleanLanguages } from "@/lib/languages";
+import { sanitizeSettings } from "@/lib/settings";
 import { dayKey, isValidTimeZone } from "@/lib/time";
 import { QUESTIONS_FOR, type Interview, type Length } from "@/lib/types";
 
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
       targetRole: role || null,
       languages: cleanLanguages(body.languages),
       rules,
+      structureGrading: sanitizeSettings(v.settings).structureGrading,
       length,
       numQuestions: QUESTIONS_FOR[length],
       plannedQuestions: [],
