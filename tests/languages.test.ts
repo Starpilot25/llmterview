@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addFillers, cleanLanguages, cleanTerms, LANGUAGES, MAX_TERMS, mergeTerms, sttLanguageParams, textOf, unexpectedLanguage } from "../lib/languages";
 import { quoteAppearsIn } from "../lib/measures";
+import { questionsPrompt, termsPrompt } from "../lib/prompts";
 import { followupProblem } from "../lib/safety";
 import { assembleReport, buildReportInput, validateRawReport } from "../lib/report";
 import type { Turn, Word } from "../lib/types";
@@ -23,6 +24,17 @@ test("expected words are short, unique and limited; new ones push out old ones",
   assert.equal(m.length, MAX_TERMS);
   assert.equal(m[0], "chalef");
   assert.ok(!m.includes("credence"));
+});
+
+test("names from the field can be expected words, in both alphabets", () => {
+  const names = ["Ovadia Yosef", "עובדיה יוסף", "Zmanei Yosef", "זמני יוסף"];
+  assert.deepEqual(cleanTerms(names), names);
+  assert.deepEqual(sttLanguageParams(["he"], names).filter(([k]) => k === "keyterm").map(([, v]) => v), names);
+  for (const p of [termsPrompt("Rabbi", "Q", "A", null, ["he"]), questionsPrompt("Rabbi", 3, ["he"])]) {
+    assert.match(p.user, /names of well-known people, books and organizations/);
+    assert.match(p.user, /comes from Hebrew, also list it in its own alphabet/);
+    assert.match(p.user, /Never list [^.]*private people/);
+  }
 });
 
 test("speech settings: English alone, or multilingual with hints", () => {

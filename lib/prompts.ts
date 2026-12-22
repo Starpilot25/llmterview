@@ -5,13 +5,13 @@ import { UNTRUSTED_RULE, fence } from "./safety";
 import { LANGUAGES, languageName } from "./languages";
 
 export const PROMPT_VERSIONS = {
-  questions: "questions-v5",
+  questions: "questions-v6",
   followup: "followup-v15",
   report: "report-v8",
   tone: "tone-v7",
   rephrase: "rephrase-v1",
   languages: "languages-v4",
-  terms: "terms-v2",
+  terms: "terms-v3",
 } as const;
 
 const PERSONA =
@@ -21,11 +21,12 @@ const PERSONA =
 
 /** What makes a useful expected word. Wrong or everyday words would pull the transcript away from what was said. */
 const TERMS_RULE = (languages: string[]) =>
-  "terms: words a speech recognizer would probably get wrong, such as trade terms, foreign words used in English, product names or abbreviations. " +
+  "terms: words a speech recognizer would probably get wrong, such as trade terms, foreign words used in English, product names, abbreviations, or the names of well-known people, books and organizations in the field. " +
+  "Give a name as it is said aloud, without titles. " +
   "Only words a general listener wouldn't know. Ordinary school, office and technology words (stakeholder, deadline, sensor, debugging) are heard correctly, so leave them out. " +
   "One to three words each, in one spelling only, the usual one in English, for example \"shechita\" or \"tonsillectomy\". " +
-  (languages.length ? `For a word that comes from ${languages.map(languageName).join(" or ")}, also list it in its own alphabet as a separate item. ` : "") +
-  "Never list everyday English words, people's names, insults or swear words. Most answers need none, so an empty list is common.";
+  (languages.length ? `For a word or name that comes from ${languages.map(languageName).join(" or ")}, also list it in its own alphabet as a separate item; the two count as one term. ` : "") +
+  "Never list everyday English words, names that are common in English, private people such as coworkers, insults or swear words. Most answers need none, so an empty list is common.";
 
 export function questionsPrompt(targetRole: string | null, count: number, languages: string[] = []) {
   return {
@@ -229,7 +230,7 @@ export function termsPrompt(targetRole: string | null, question: string, answer:
       `Speech transcript of the answer, which may contain misheard words:\n${fence("candidate_answer", answer)}`,
       nextQuestion ? `A later question: "${nextQuestion}"` : "",
       "",
-      "List up to 5 terms the candidate is likely to say next on this topic. If a word in the transcript looks like a mishearing of a term that fits the topic, list the right term: in an answer about kosher slaughter, \"caliph\" is probably \"chalef\".",
+      "List up to 5 terms the candidate is likely to say next on this topic. If a word in the transcript looks like a mishearing of a term that fits the topic, list the right term first: in an answer about kosher slaughter, \"caliph\" is probably \"chalef\". Do the same for a misheard name of a well-known person, book or organization. Only do this when the sound and the topic both fit; never guess at a name.",
       TERMS_RULE(languages),
       'Reply with JSON only: {"terms": []}',
     ]
