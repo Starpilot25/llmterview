@@ -34,10 +34,10 @@ export async function GET(req: Request) {
     if (format === "csv") {
       const esc = (s: unknown) => `"${String(s ?? "").replace(/"/g, '""')}"`;
       const rows = [
-        ["interview_id", "user_email", "user_name", "started_at", "ended_at", "target_role", "length", "rule_followups", "rule_comments", "rule_end_on_empty", "rule_end_on_insults", "rule_count_hesitations", "status", "failure_reason", "deleted_by_user", "rating", "rating_comment", "followups_connected", "report_specific", "confusion", "ai_cost_usd"].join(","),
+        ["interview_id", "user_email", "user_name", "started_at", "ended_at", "target_role", "length", "rule_followups", "rule_comments", "rule_end_on_empty", "rule_end_on_insults", "rule_count_hesitations", "rule_flag_short_followups", "status", "failure_reason", "deleted_by_user", "rating", "rating_comment", "followups_connected", "report_specific", "confusion", "ai_cost_usd"].join(","),
         ...interviews.map((i) => {
           const r = ratings.get(i.id);
-          return [i.id, i.ownerEmail, i.ownerName, i.startedAt, i.endedAt, i.targetRole, i.length, i.rules?.followups, i.rules?.comments, i.rules?.endOnEmpty, i.rules?.endOnInsults, i.rules?.countHesitations, i.status, i.failureReason, i.deletedByUser, r?.score, r?.comment, r?.followupsConnected, r?.reportSpecific, r?.confusion, i.aiCostUsd?.toFixed(4)].map(esc).join(",");
+          return [i.id, i.ownerEmail, i.ownerName, i.startedAt, i.endedAt, i.targetRole, i.length, i.rules?.followups, i.rules?.comments, i.rules?.endOnEmpty, i.rules?.endOnInsults, i.rules?.countHesitations, i.rules?.flagShortFollowups, i.status, i.failureReason, i.deletedByUser, r?.score, r?.comment, r?.followupsConnected, r?.reportSpecific, r?.confusion, i.aiCostUsd?.toFixed(4)].map(esc).join(",");
         }),
       ];
       return new Response(rows.join("\n"), {

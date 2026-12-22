@@ -368,7 +368,7 @@ export async function generateFollowup(ctx: AiCtx, targetRole: string | null, ta
 }
 
 /** Runs the report model and turns its reply into a Report. Shared by live interviews and the evaluation suite. */
-export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], opts: { repeatFeedback?: boolean; countHesitations?: boolean } = {}): Promise<Report | null> {
+export async function generateReport(ctx: AiCtx, interviewId: string, targetRole: string | null, plannedQuestions: string[], turns: Turn[], opts: { repeatFeedback?: boolean; countHesitations?: boolean; flagShortFollowups?: boolean } = {}): Promise<Report | null> {
   const groups = buildReportInput(plannedQuestions, turns, opts.countHesitations);
   if (!groups.length) return null;
   const p = reportPrompt(targetRole, groups);
@@ -473,7 +473,7 @@ export async function ensureReport(i: Interview): Promise<ReportResult> {
   const owner = (await col.accounts().doc(i.ownerUid).get()).data();
   const { repeatFeedback } = sanitizeSettings(owner?.settings);
   try {
-    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, { repeatFeedback, countHesitations: rulesOf(i).countHesitations }))!;
+    const report = (await generateReport({ interviewId: i.id, uid: i.ownerUid }, i.id, i.targetRole, i.plannedQuestions, turns, { ...rulesOf(i), repeatFeedback }))!;
     await col.reports().doc(i.id).set(report);
     await col.interviews().doc(i.id).update({ reportStatus: "ready", reportError: null, summary: reportSummary(report) });
     return { kind: "ready", report };

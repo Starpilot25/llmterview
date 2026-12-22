@@ -7,7 +7,7 @@ import { LANGUAGES, languageName } from "./languages";
 export const PROMPT_VERSIONS = {
   questions: "questions-v6",
   followup: "followup-v15",
-  report: "report-v8",
+  report: "report-v9",
   tone: "tone-v7",
   rephrase: "rephrase-v1",
   languages: "languages-v4",
@@ -96,6 +96,7 @@ export interface ReportInputTurn {
   answerLengthSec: number | null;
   timeToStartSec: number | null;
   fillerCountWithoutLike: number;
+  likes?: string[]; // each "like" starred, with the words around it, in order
   misheard?: boolean; // insults in it were set aside as probably misheard
 }
 
@@ -118,6 +119,7 @@ export function reportPrompt(targetRole: string | null, groups: ReportInputGroup
             `  Answer length: ${t.answerLengthSec ?? "?"} s. Time to start: ${t.timeToStartSec ?? "?"} s. Filler words counted so far (excluding "like"): ${t.fillerCountWithoutLike}.`,
             t.misheard ? "  Speech recognition was unreliable here. Any swearing or insults in this transcript were probably misheard: don't quote or mention them." : "",
             `  Transcript:\n${fence("candidate_answer", t.transcript)}`,
+            t.likes?.length ? `  Every "like" in it, numbered and starred:\n${fence("candidate_answer", t.likes.map((s, k) => `${k + 1}: ${s}`).join("\n"))}` : "",
           ]
             .filter(Boolean)
             .join("\n"),
@@ -141,7 +143,8 @@ export function reportPrompt(targetRole: string | null, groups: ReportInputGroup
       "- note: 1–2 sentences on how well the candidate answered the question (situation, their specific action, a clear result — STAR), considering the main answer and follow-up together. Make it specific to THIS answer: name what they actually described, so it would not fit any other answer.",
       "- quote: a short verbatim excerpt (5–20 words) copied exactly from that answer's transcripts that supports the note. If that part isn't in English, copy it in its own language and alphabet; never translate inside quote.",
       "- quoteEnglish: if the quote has a phrase or sentence that isn't in English, the whole quote in English; otherwise null. A single foreign trade term in an English sentence needs no translation.",
-      "- for EACH turn: likeFillerCount = how many times \"like\" is used as a filler (not as a verb or comparison, e.g. not \"I like\" or \"looks like\"); rambling = true if the answer repeats the same point or never reaches a result; stuttering (repeated sounds or words, like \"I I I w-w-was\") is never rambling; if rambling, ramblingQuote = verbatim excerpt showing where, ramblingQuoteEnglish = its English translation if it isn't in English (else null), and ramblingReason = one short sentence.",
+      "- for EACH turn: likeFillers = the numbers, from that turn's numbered list, of each \"like\" used as a filler, or [] if none or no list (not as a verb or comparison, e.g. not \"I like\" or \"looks like\"); rambling = true if the answer repeats the same point or never reaches a result; stuttering (repeated sounds or words, like \"I I I w-w-was\") is never rambling; if rambling, ramblingQuote = verbatim excerpt showing where, ramblingQuoteEnglish = its English translation if it isn't in English (else null), and ramblingReason = one short sentence.",
+      "- also for EACH turn: typicalSec = how many seconds an average person would take to give this answer aloud at an ordinary pace. Count everything the candidate said, once each, without repetition or detours, and add the time for details this question calls for that they left out. Judge from the content, not from the answer length above. A follow-up usually needs less than a main question.",
       "",
       `Then write EXACTLY 3 fixes, most important first. Each fix's answerNumber must be one of: ${groups.map((g) => g.answerNumber).join(", ")}${groups.length === 1 ? " (there is only one answer, so all three fixes are about it)" : ""}.`,
       "Never mention stuttering, repeated sounds or words, or hesitation noises in a note or fix, and prefer quotes without them. They are measured separately.",
@@ -150,7 +153,7 @@ export function reportPrompt(targetRole: string | null, groups: ReportInputGroup
       "Each fix is concrete, actionable, names a specific answer by number, and cites evidence: every one of the 3 fixes contains a number, a time or a short quote from the answer in quotation marks. Example: \"Get to the result sooner. In answer 2 the outcome came after two minutes.\"",
       "",
       "Reply with JSON only, in this shape:",
-      '{"answers":[{"answerNumber":1,"note":"...","quote":"...","quoteEnglish":null,"turns":[{"turnId":"t00","likeFillerCount":0,"rambling":false,"ramblingQuote":null,"ramblingQuoteEnglish":null,"ramblingReason":null}]}],"fixes":[{"answerNumber":1,"text":"..."},{"answerNumber":2,"text":"..."},{"answerNumber":1,"text":"..."}]}',
+      '{"answers":[{"answerNumber":1,"note":"...","quote":"...","quoteEnglish":null,"turns":[{"turnId":"t00","likeFillers":[],"typicalSec":60,"rambling":false,"ramblingQuote":null,"ramblingQuoteEnglish":null,"ramblingReason":null}]}],"fixes":[{"answerNumber":1,"text":"..."},{"answerNumber":2,"text":"..."},{"answerNumber":1,"text":"..."}]}',
     ].join("\n"),
   };
 }

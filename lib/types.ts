@@ -120,6 +120,8 @@ export interface TurnMeasures {
   ramblingReason: string | null;
   timeToStartSec: number | null;
   startFlagged: boolean;
+  likeAt?: number[]; // indexes in answerWords of each "like" used as a filler; missing on older reports
+  typicalSec?: number | null; // AI estimate: how long most people would take to give this answer in full
 }
 
 export interface ReportAnswer {

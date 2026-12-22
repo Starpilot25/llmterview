@@ -154,7 +154,7 @@ export function HelpView({ rules }: { rules: InterviewRules }) {
             <Measure name="Filler words" what="“um”, “like”, “you know”" flagged="more than 5 a minute">
               <Bar zones={[{ to: 50, kind: "ok" }, { to: 100, kind: "flag" }]} ticks={[[0, "0"], [50, "5"], [100, "10 a minute"]]} />
             </Measure>
-            <Measure name="Answer length" what="From your first word to Done" flagged="under 30 seconds or over 2 minutes">
+            <Measure name="Answer length" what="From your first word to Done" flagged={rules.flagShortFollowups ? "under 30 seconds or over 2 minutes" : "under 30 seconds or over 2 minutes; follow-ups have no minimum"}>
               <Bar zones={[{ to: 16.67, kind: "flag" }, { to: 66.67, kind: "ok" }, { to: 100, kind: "flag" }]} ticks={[[16.67, "0:30"], [66.67, "2:00"], [100, "3:00"]]} />
             </Measure>
             <Measure name="Time to start" what="From the question to your first word" flagged="over 10 seconds">

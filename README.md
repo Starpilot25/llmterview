@@ -4,7 +4,7 @@
 
 Practice a behavioral interview by voice, then get a specific feedback report.
 
-A signed-in user picks an optional target role and a length (3 or 5 questions), checks their microphone, and answers an AI interviewer out loud. The interviewer asks a follow-up about something specific they said. Within about a minute they get a report that starts with their **top 3 things to fix**. Each answer then gets a note with a quote and four measures: **filler words, answer length, rambling, time to start**. Every interview is saved with its audio, so the user can come back to it, and the team can evaluate the product offline.
+A signed-in user picks an optional target role and a length (3 or 5 questions), checks their microphone, and answers an AI interviewer out loud. The interviewer asks a follow-up about something specific they said. Within about a minute they get a report that starts with their **top 3 things to fix**. Each answer then gets a note with a quote and a player that marks its **filler words, long silences, rambling and length** on a timeline. Every interview is saved with its audio, so the user can come back to it, and the team can evaluate the product offline.
 
 Built from `AI_Interview_Simulator_v1_Spec.md` for the class project.
 
@@ -21,7 +21,7 @@ Built from `AI_Interview_Simulator_v1_Spec.md` for the class project.
 | Sign-in | Google only, server-side OAuth. The first visit shows the recording notice, which must be accepted. |
 | Setup | Optional target role, Short (3) or Standard (5), a live microphone level check ("We can hear you"), microphone picker, interviews left today with the reset time, browser support check. |
 | Interview | Spoken and on-screen questions, 1 or 2 follow-ups per question that refer to what you said (the second only when the answer leads to it), live transcript (hideable), "who's talking" indicator, no scores. Only Done answering ends a turn (warning at 2:30, auto-submit at 3:00). End interview at any time. |
-| Report | Top 3 fixes, a per-answer note with a quote checked against the transcript, four measures with flags for main and follow-up answers, rating 1–5 with an optional comment. |
+| Report | Top 3 fixes, then for each answer (follow-ups under the answer they follow), a note with a quote checked against the transcript, and a player that marks speech, fillers, long silences and rambling on a timeline. Also an Answer length chart, a transcript box under each player, a rating 1–5 with an optional comment, and a more options menu with Delete. |
 | History | All your interviews, newest first; open for report, transcript and audio; delete with confirmation. **Extras:** progress chart, and side-by-side replay of each question and your answer. |
 | Team view | (Team/Instructor only) Summary tiles, every interview including failed and user-deleted ones, transcript, audio, report, rating and full **AI call logs** (step, prompt version, model, input, output, time, cost, error), export as JSON (no audio) or CSV. **Interview rules** sets how everyone's new interviews run and marks what departs from the spec. |
 | Help | How it works, measure definitions, privacy, troubleshooting. |
@@ -58,7 +58,7 @@ Every AI call is logged in `aiCalls` with its step, prompt version, model, input
 | 8 | Sign out/in, reopen | Everything lives in Firestore and Storage. Reports are never overwritten once saved. |
 | 9 | 4th interview in a day | Start disabled with local reset time; server enforces it too. |
 | 10 | Another user's interview URL | 404 page with no content; audio route checks access too. |
-| 11 | Team account | Team view lists all interviews; AI call logs tab; export downloads. |
+| 11 | Team account | Team view lists all interviews; AI call logs in the more options menu; export downloads. |
 | 12 | Blocked microphone | Browser-specific instructions to enable it; Start stays disabled. |
 | 13 | Delete | Hidden from the user's History; shown in Team view with "Deleted by user". |
 | 14 | Keys in page source or repo | None: no browser SDKs with keys; `npm run scan-secrets`. |

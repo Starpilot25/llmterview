@@ -43,13 +43,13 @@ How LLMterview handles it: Deepgram with filler words turned on.
 How LLMterview handles it: end-of-speech events never end a turn; only Done answering or the 3:00 limit does. Audio, including silence, streams continuously, so the live transcript connection stays open.
 
 **"Rambling" is two different things, judged by a model.** Measures table. "Repeats a point" is about repetition, but "never reaches a result" is about structure, and some honest answers about ongoing work have no result. "The analyzer judges so" makes the flag circular, and it is a yes/no unlike the other three measures.
-How LLMterview handles it: it follows the spec with one yes/no flag, and when it's Yes it shows the analyzer's reason and a quote that is checked against the transcript.
+How LLMterview handles it: it follows the spec with one yes/no flag, and when it's Yes it shows the analyzer's reason and a quote that is checked against the transcript. The card header says "Rambling", the player marks it on the timeline, and the quoted sentence is highlighted in the transcript.
 
 **"Time to start" has no clear starting point.** Measures table vs Interview screen. "The end of the question" can mean when the text appears or when the spoken audio ends. It is also unclear what happens when the user starts speaking before the question finishes.
 How LLMterview handles it: recording starts the moment the question audio finishes, and time to start is the first word's position in that recording. Speech during the question isn't recorded.
 
 **Flag thresholds ignore follow-ups and the answer limit.** Measures table vs I3, I6. A follow-up that is answered in 20 seconds is flagged "under 30 seconds," although short answers are normal for follow-ups. The 2-minute flag is also below the 3-minute limit that I6 allows.
-How LLMterview handles it: it applies the spec's thresholds to every answer, as written, but shows the main answer and each follow-up answer separately so a short follow-up is easy to read in context.
+How LLMterview handles it: it applies the spec's thresholds to every answer, as written, unless the team turns off the follow-up rule on the Interview rules page. Follow-ups are threaded under the answer they follow, each with its own player, so a short follow-up is easy to read in context.
 
 **"No API key in the browser" with Firebase.** P3, acceptance check 14. Firebase web configuration (including an apiKey) is public by design and appears in page source, so a search for "keys" will find it. P3 also does not separate secret keys from public identifiers.
 How LLMterview handles it: it doesn't use the Firebase browser SDK at all. Google sign-in is a server-side OAuth flow, and Firebase is used only from the server, so no key of any kind is in the page source. Deepgram's live transcript uses a 30-second token issued by the server.
@@ -69,7 +69,7 @@ How LLMterview handles it: it puts these requirements in the prompt and treats c
 How LLMterview handles it: the header counts main questions only and shows a "Follow-up" label. Every question gets 1 follow-up, and a second only when the answer leads to it (something important left unexplained, or no result). The team can change this on the Interview rules page.
 
 **"Per answer" in the report.** F2, F3, F4, Report mock-up. Follow-up answers are answers too, but the mock-up lists "Answer 1, 2, 3" for three questions, and the measures would apply to all answers.
-How LLMterview handles it: each main question and its follow-ups form one numbered answer with one note and quote. The four measures are shown for each answer separately.
+How LLMterview handles it: each main question and its follow-ups form one numbered answer with one note and quote. Follow-ups are threaded under the answer they follow. Each answer has its own player, which marks speech, filler words, long silences and rambling on a timeline, and the card header names any problem. One Answer length chart per interview compares each answer's actual time with the AI's typical time and the 0:30 minimum.
 
 **Calendar day has no time zone.** A3, acceptance check 9, History "Dec 9". Midnight depends on the server, the browser or the user. Dates also have no year.
 How LLMterview handles it: the day is the user's own calendar day in the browser's time zone, and Setup shows the local reset time. Dates show a year only when it isn't the current year.
@@ -112,7 +112,7 @@ How LLMterview handles it: it ignores the link and uses only this spec and the h
 How LLMterview handles it: it supports phones, and any browser with the features an interview needs can start, whatever its name.
 
 **"Pauses" missing.** The homework MVP lists "answer quality, filler words, rambling, pauses." The spec has no pause measure, only time to start and answer length.
-How LLMterview handles it: it follows the spec's four measures. Long silences before an answer show up as "Time to start". It doesn't count pauses inside answers.
+How LLMterview handles it: it follows the spec's measures on each answer's player timeline. Long silences inside answers are marked too, from 3 seconds within a sentence and 5 seconds between sentences. The wait before the first word is marked only when it's over 10 seconds.
 
 **No documentation or help.** The homework scores "Clear documentation," and the spec has no help page.
 How LLMterview handles it: it adds a Help / How it works page.

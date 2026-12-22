@@ -31,7 +31,7 @@ async function main() {
   const results = [];
   for (const item of data.interviews.filter((x) => x.report).slice(0, limit)) {
     const { interview, turns, report: old } = item;
-    const { countHesitations } = rulesOf(interview);
+    const { countHesitations, flagShortFollowups } = rulesOf(interview);
     const groups = buildReportInput(interview.plannedQuestions, turns, countHesitations);
     const p = prompts.reportPrompt(interview.targetRole, groups);
     try {
@@ -39,7 +39,7 @@ async function main() {
       const res = await client.messages.create({ model, max_tokens: 16000, system: p.system, messages: [{ role: "user", content: p.user }], thinking: { type: "adaptive" }, output_config: { effort: "medium" } } as any);
       const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
       const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
-      const fresh = assembleReport(interview.id, turns, groups, validateRawReport(groups)(json), { promptVersion: version, model, countHesitations });
+      const fresh = assembleReport(interview.id, turns, groups, validateRawReport(groups)(json), { promptVersion: version, model, countHesitations, flagShortFollowups });
       results.push({ interviewId: interview.id, old, new: fresh });
       console.log(`\n=== ${interview.id} (${interview.targetRole ?? "no role"}) ===`);
       console.log(`OLD [${old!.promptVersion}]: ${old!.fixes.map((f) => f.text).join(" | ")}`);

@@ -11,27 +11,30 @@ export interface InterviewRules {
   endOnEmpty: boolean; // end after three nonsense answers, or three without words, in a row
   endOnInsults: boolean; // one warning about insults or hate, then end
   countHesitations: boolean; // "hmm", "eh", "er" count toward the filler measure
+  flagShortFollowups: boolean; // answers to follow-ups are flagged under 30 seconds, like main answers
 }
 
 /** Follows the spec, except for the insult rule, which the team chose to keep. */
-export const DEFAULT_RULES: InterviewRules = { followups: "smart_1_2", comments: false, endOnEmpty: false, endOnInsults: true, countHesitations: false };
+export const DEFAULT_RULES: InterviewRules = { followups: "smart_1_2", comments: false, endOnEmpty: false, endOnInsults: true, countHesitations: false, flagShortFollowups: true };
 /** "Reset to spec": nothing departs from it. */
 export const SPEC_RULES: InterviewRules = { ...DEFAULT_RULES, endOnInsults: false };
 /** How interviews worked before these rules existed. Used for interviews saved without any. */
-export const EARLIER_RULES: InterviewRules = { followups: "always_1", comments: true, endOnEmpty: true, endOnInsults: true, countHesitations: true };
+export const EARLIER_RULES: InterviewRules = { followups: "always_1", comments: true, endOnEmpty: true, endOnInsults: true, countHesitations: true, flagShortFollowups: true };
 
-export const rulesOf = (i: { rules?: InterviewRules | null }): InterviewRules => i.rules ?? EARLIER_RULES;
+/** A rule added after an interview was saved had, until then, always worked as in EARLIER_RULES. */
+export const rulesOf = (i: { rules?: InterviewRules | null }): InterviewRules => ({ ...EARLIER_RULES, ...i.rules });
 
 /** Keeps only known values; anything missing or wrong comes from `base`. */
 export function cleanRules(x: unknown, base: InterviewRules = DEFAULT_RULES): InterviewRules {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-  const flag = (k: "comments" | "endOnEmpty" | "endOnInsults" | "countHesitations") => (typeof o[k] === "boolean" ? (o[k] as boolean) : base[k]);
+  const flag = (k: "comments" | "endOnEmpty" | "endOnInsults" | "countHesitations" | "flagShortFollowups") => (typeof o[k] === "boolean" ? (o[k] as boolean) : base[k]);
   return {
     followups: FOLLOWUP_RULES.includes(o.followups as FollowupRule) ? (o.followups as FollowupRule) : base.followups,
     comments: flag("comments"),
     endOnEmpty: flag("endOnEmpty"),
     endOnInsults: flag("endOnInsults"),
     countHesitations: flag("countHesitations"),
+    flagShortFollowups: flag("flagShortFollowups"),
   };
 }
 
@@ -51,6 +54,7 @@ export const RULE_NAMES: Record<keyof InterviewRules, string> = {
   endOnEmpty: "End after three nonsense or silent answers in a row",
   endOnInsults: "End after repeated insults or hate",
   countHesitations: "Count “hmm”, “eh” and “er” as fillers",
+  flagShortFollowups: "Flag follow-ups under 30 seconds",
 };
 export const RULE_KEYS = Object.keys(RULE_NAMES) as (keyof InterviewRules)[];
 export const ruleValue = (k: keyof InterviewRules, r: InterviewRules) => (k === "followups" ? FOLLOWUP_NAMES[r.followups] : r[k] ? "On" : "Off");
@@ -59,6 +63,7 @@ export const changedRules = (a: InterviewRules, b: InterviewRules) => RULE_KEYS.
 /** Which parts of the spec a choice departs from. Empty: it follows the spec. */
 export function departures(k: keyof InterviewRules, r: InterviewRules): string[] {
   if (k === "followups") return followupRange(r.followups).min === 0 ? ["I3"] : [];
+  if (k === "flagShortFollowups") return r[k] ? [] : ["the answer-length limits"];
   if (!r[k]) return [];
   return { comments: ["F1"], endOnEmpty: ["I7"], endOnInsults: ["F1", "I7"], countHesitations: ["the filler-word list"] }[k];
 }
@@ -66,6 +71,7 @@ export function departures(k: keyof InterviewRules, r: InterviewRules): string[]
 /** A short name for the set an interview used, for Team view. */
 export function rulesLabel(r: InterviewRules | null | undefined): string {
   if (!r) return "Earlier version";
+  r = rulesOf({ rules: r });
   if (!changedRules(r, SPEC_RULES).length) return "Spec";
   return changedRules(r, DEFAULT_RULES).length ? "Custom" : "Default";
 }

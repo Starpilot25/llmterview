@@ -85,10 +85,12 @@ Next.js 16.5 (App Router, React 19, TypeScript) · Firebase Admin only (Firestor
 | Area | Files |
 |---|---|
 | Interview flow | `lib/server/flow.ts` (`submitAnswer`, `generateFollowup`, `generateReport`, `classifyToneText`, `finish`) |
-| Prompts | `lib/prompts.ts` (versions: questions-v2, followup-v5, report-v3, tone-v2) |
+| Prompts | `lib/prompts.ts` (versions: questions-v6, followup-v15, report-v9, tone-v7) |
 | Safety | `lib/safety.ts`, `lib/repeat.ts`, `lib/tone.ts`, `lib/turnLabels.ts` |
 | Measures and report | `lib/measures.ts`, `lib/report.ts` |
+| Timeline (player marks, silences, pace) | `lib/timeline.ts` |
 | Interview screen | `app/(app)/interview/[id]/InterviewClient.tsx`, `lib/client/audio.ts` |
-| Report, transcript, rating | `app/(app)/interviews/[id]/InterviewDetail.tsx` |
+| Report page, rating, more options menu | `app/(app)/interviews/[id]/InterviewDetail.tsx` |
+| Answer cards, player, transcript box, length chart | `AnswerCards.tsx`, `AnswerPlayer.tsx`, `LengthChart.tsx`, `report.css` (all in `app/(app)/interviews/[id]/`) |
 | Team tools | `components/TeamView.tsx`, `app/(app)/team/evals/*`, `app/(app)/team/version/*`, `lib/server/evals.ts`, `lib/evals/cases.ts` |
 | Docs | `README.md`, `SETUP.md`, `DECISIONS.md`, `SPEC_ISSUES.md` (homework deliverable), `TESTING.md`, `RESEARCH.md`, this file |

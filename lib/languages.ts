@@ -121,7 +121,7 @@ export function addFillers(words: Word[], english: Word[]): Word[] {
   return extra.length ? [...words, ...extra].sort((a, b) => a.start - b.start) : words;
 }
 
-const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+export const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 /** Transcript text after addFillers. Languages written without spaces keep the service's own text. */
 export function textOf(words: Word[], original: string, changed: boolean): string {
   return !changed || NO_SPACES.test(original) ? original : words.map((w) => w.w).join(" ");

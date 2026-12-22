@@ -33,53 +33,68 @@ const NOT_FILLER_BEFORE_KIND = new Set([
   "first", "best", "right", "wrong", "new", "only", "my", "your", "our", "their", "his", "her",
 ]);
 
-/**
- * Counts the spec's filler words in a transcript. "like" (as filler) needs judgement, so it is
- * passed in separately (counted by the analyzer) and added on top.
- */
-export function countFillers(words: Pick<Word, "w">[], likeFillerCount = 0, countHesitations = false) {
-  const t = words.map((x) => norm(x.w)).filter(Boolean);
-  const breakdown: Record<string, number> = {};
-  const hesitations: Record<string, number> = {}; // listed apart, unless the team's rules count them too
-  const add = (k: string) => (breakdown[k] = (breakdown[k] ?? 0) + 1);
+export interface FillerHit {
+  at: number; // index of its first word
+  words: number; // how many words it spans: 2 for "you know"
+  name: string;
+  counted: boolean; // false for hesitation sounds the team's rules only list
+}
+
+/** Where each filler is. "like" is left out: only the analyzer can tell a filler "like" from a verb. */
+export function findFillers(words: Pick<Word, "w">[], countHesitations = false): FillerHit[] {
+  const t = words.map((x, at) => ({ s: norm(x.w), at })).filter((x) => x.s);
+  const hits: FillerHit[] = [];
+  const add = (i: number, n: number, name: string, counted = true) => hits.push({ at: t[i].at, words: t[i + n - 1].at - t[i].at + 1, name, counted });
 
   for (let i = 0; i < t.length; i++) {
-    const a = t[i];
-    const b = t[i + 1];
+    const a = t[i].s;
+    const b = t[i + 1]?.s;
+    const prev = t[i - 1]?.s;
     const sound = SINGLE[a] ?? HELD.find(([re]) => re.test(a))?.[1];
     if (sound) {
-      add(sound);
+      add(i, 1, sound);
       continue;
     }
     const other = SOUNDS.find(([re]) => re.test(a))?.[1];
     if (other) {
-      if (countHesitations) add(other);
-      else hesitations[other] = (hesitations[other] ?? 0) + 1;
+      add(i, 1, other, countHesitations);
       continue;
     }
     if (a === "you" && b === "know") {
       // "you know what I did" / "do you know" are questions, not fillers
-      const prev = t[i - 1];
-      const next = t[i + 2];
+      const next = t[i + 2]?.s;
       if (prev !== "do" && prev !== "did" && prev !== "don't" && next !== "what" && next !== "how") {
-        add("you know");
+        add(i, 2, "you know");
         i++;
       }
       continue;
     }
     if (a === "i" && b === "mean") {
-      add("I mean");
+      add(i, 2, "I mean");
       i++;
       continue;
     }
-    if ((a === "kind" || a === "sort") && b === "of") {
-      const prev = t[i - 1];
-      if (!prev || !NOT_FILLER_BEFORE_KIND.has(prev)) {
-        add(`${a} of`);
-        i++;
-      }
-      continue;
+    if ((a === "kind" || a === "sort") && b === "of" && (!prev || !NOT_FILLER_BEFORE_KIND.has(prev))) {
+      add(i, 2, `${a} of`);
+      i++;
     }
+  }
+  return hits;
+}
+
+/** Word indexes of every "like", filler or not, in order. The analyzer picks from these. */
+export const likeIndexes = (words: Pick<Word, "w">[]) => words.flatMap((x, at) => (norm(x.w) === "like" ? [at] : []));
+
+/**
+ * Counts the spec's filler words in a transcript. "like" (as filler) needs judgement, so it is
+ * passed in separately (counted by the analyzer) and added on top.
+ */
+export function countFillers(words: Pick<Word, "w">[], likeFillerCount = 0, countHesitations = false) {
+  const breakdown: Record<string, number> = {};
+  const hesitations: Record<string, number> = {}; // listed apart, unless the team's rules count them too
+  for (const { name, counted } of findFillers(words, countHesitations)) {
+    const into = counted ? breakdown : hesitations;
+    into[name] = (into[name] ?? 0) + 1;
   }
   if (likeFillerCount > 0) breakdown["like"] = likeFillerCount;
   const total = Object.values(breakdown).reduce((s, n) => s + n, 0);
@@ -101,9 +116,10 @@ export function lengthMax(limitSec: number | null | undefined) {
   return Math.round((limitSec * 2) / 3);
 }
 
-export function lengthFlagged(sec: number | null | undefined, limitSec?: number | null) {
+/** `hasMin` is false for follow-ups when the team's rules allow short ones. */
+export function lengthFlagged(sec: number | null | undefined, limitSec?: number | null, hasMin = true) {
   if (sec === null || sec === undefined) return false;
-  return sec < LENGTH_MIN_SEC || sec > lengthMax(limitSec);
+  return (hasMin && sec < LENGTH_MIN_SEC) || sec > lengthMax(limitSec);
 }
 
 export function startFlagged(sec: number | null | undefined) {

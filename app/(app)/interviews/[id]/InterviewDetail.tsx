@@ -6,143 +6,31 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { api, Banner, ConfirmDialog, LocalDate, Snackbar } from "@/components/ui";
 import { TextField } from "@/components/TextField";
-import { formatDuration } from "@/lib/measures";
-import { RULE_KEYS, RULE_NAMES, rulesLabel, ruleValue } from "@/lib/rules";
-import { statusLabel, type Agreement, type AiCallLog, type Interview, type Rating, type Report, type Turn, type TurnMeasures } from "@/lib/types";
+import { RULE_KEYS, RULE_NAMES, rulesLabel, rulesOf, ruleValue } from "@/lib/rules";
+import type { ViewTurn } from "@/lib/turnPrivacy";
+import { statusLabel, type Agreement, type AiCallLog, type Interview, type Rating, type Report } from "@/lib/types";
+import { AnswerCards } from "./AnswerCards";
+import { goToAnswer, LengthChart } from "./LengthChart";
+import "./report.css";
 
-type T = Omit<Turn, "answerWords">;
-
-function MeasureCircle({ name, value, flagged, status }: { name: string; value: string; flagged: boolean; status: string }) {
+function Fixes({ report }: { report: Report }) {
   return (
-    <div className="mc">
-      <div className={`mc-ring ${flagged ? "flag" : "ok"}`}>
-        <span className="mc-val">{value}</span>
-      </div>
-      <span className="mc-name">{name}</span>
-      <span className={`mc-status ${flagged ? "flag" : "ok"}`}>
-        <Icon name={flagged ? "warning" : "check"} size={14} />
-        {status}
-      </span>
-    </div>
-  );
-}
-
-function TurnMeasuresView({ m, label }: { m: TurnMeasures; label: string }) {
-  const breakdown = Object.entries(m.fillerBreakdown)
-    .filter(([, n]) => n > 0)
-    .map(([k, n]) => `"${k}" ×${n}`)
-    .join(", ");
-  return (
-    <div className="stack-sm">
-      <span className="tiny muted" style={{ fontWeight: 650, textTransform: "uppercase", letterSpacing: ".05em" }}>{label}</span>
-      <div className="mcs">
-        <MeasureCircle name="Filler words" value={String(m.fillerCount)} flagged={m.fillerFlagged} status={m.fillerPerMin !== null ? `${m.fillerFlagged ? "Flagged" : "OK"} · ${m.fillerPerMin}/min` : "OK"} />
-        <MeasureCircle name="Answer length" value={formatDuration(m.answerLengthSec)} flagged={m.lengthFlagged} status={m.lengthFlagged ? ((m.answerLengthSec ?? 0) < 30 ? "Flagged: under 30 s" : `Flagged: over ${formatDuration(m.lengthMaxSec ?? 120)}`) : "OK"} />
-        <MeasureCircle name="Rambling" value={m.rambling ? "Yes" : "No"} flagged={m.rambling} status={m.rambling ? "Flagged: see below" : "OK"} />
-        <MeasureCircle name="Time to start" value={m.timeToStartSec !== null ? `${Math.round(m.timeToStartSec)}s` : "—"} flagged={m.startFlagged} status={m.startFlagged ? "Flagged: over 10 s" : "OK"} />
-      </div>
-      {breakdown ? <p className="tiny muted">Fillers: {breakdown}</p> : null}
-      {m.hesitations ? (
-        <p className="tiny muted">
-          Also heard, not counted: {Object.entries(m.hesitations).map(([k, n]) => `"${k}" ×${n}`).join(", ")}
-        </p>
-      ) : null}
-      {m.otherLanguage ? <p className="tiny muted">Part of this answer wasn&apos;t in English. Filler words are counted in English only.</p> : null}
-      {m.rambling ? (
-        <div className="stack-sm">
-          {m.ramblingReason ? <p className="small">{m.ramblingReason}</p> : null}
-          {m.ramblingQuote ? <blockquote className="quote small">
-              <span dir="auto" style={{ display: "block" }}>&ldquo;{m.ramblingQuote}&rdquo;</span>
-              {m.ramblingQuoteEnglish ? <span className="muted" style={{ display: "block" }}>In English: &ldquo;{m.ramblingQuoteEnglish}&rdquo;</span> : null}
-            </blockquote> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ReportBody({ report }: { report: Report }) {
-  return (
-    <div className="stack">
-      <section className="card stack" aria-labelledby="fix">
-        <h2 id="fix">Top 3 things to fix</h2>
-        <ol className="fixes">
-          {report.fixes.map((f, k) => (
-            <li key={k}>
+    <section className="card stack" aria-labelledby="fix">
+      <h2 id="fix">Top 3 things to fix</h2>
+      <ol className="fixes">
+        {report.fixes.map((f, k) => (
+          <li key={k}>
+            <div>
               <span>{f.text}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
-      {report.composure?.length ? (
-        <section className="card stack" aria-labelledby="composure">
-          <h2 id="composure">Composure</h2>
-          <p className="muted small" style={{ margin: 0 }}>How you came across, from your words and your volume.</p>
-          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
-            {report.composure.map((c) => (
-              <li key={c.answerNumber}>{c.text}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {report.repeats?.length ? (
-        <section className="card stack" aria-labelledby="repeats">
-          <h2 id="repeats">Repeated sounds and words</h2>
-          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
-            {report.repeats.map((r) => (
-              <li key={r.answerNumber}>Answer {r.answerNumber}: about {r.count} times, for example {r.examples.map((e) => `"${e}"`).join(", ")}.</li>
-            ))}
-          </ul>
-          <p className="muted small" style={{ margin: 0 }}>
-            A real interviewer may notice this. Slowing down and pausing between phrases can help. If you stutter, or don&apos;t want this mentioned, turn it off in <a href="/settings#advanced">Settings → Advanced</a>. It doesn&apos;t affect anything else in this report.
-          </p>
-        </section>
-      ) : null}
-      {report.noises?.length ? (
-        <section className="card stack" aria-labelledby="noises">
-          <h2 id="noises">Sounds without words</h2>
-          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
-            {report.noises.map((n, k) => (
-              <li key={k}>{n.kind === "question" ? `Question ${n.questionNumber}` : `Follow-up to question ${n.questionNumber}`}: {n.times === 1 ? "one attempt" : `${n.times} attempts`} had only sounds like &ldquo;mmm&rdquo; or &ldquo;ehh&rdquo;, so the question was asked again.</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {report.skipped?.length ? (
-        <section className="card stack" aria-labelledby="skipped">
-          <h2 id="skipped">Skipped</h2>
-          <p className="muted small" style={{ margin: 0 }}>You asked to skip these, so they have no feedback. In a real interview, try to give the closest example you have.</p>
-          <ul className="stack-sm" style={{ margin: 0, paddingLeft: 20 }}>
-            {report.skipped.map((s, k) => (
-              <li key={k}>{s.kind === "question" ? `Question ${s.questionNumber}` : `Follow-up to question ${s.questionNumber}`}: {s.question}</li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {report.answers.map((a, k) => (
-        <details key={k} className="card disclosure" open={k === 0}>
-          <summary>
-            <span className="chip info">Answer {a.mainIndex + 1}</span>
-            <h3 style={{ flex: 1, minWidth: 0 }}>{a.question}</h3>
-            {a.turns.some((t) => t.fillerFlagged || t.lengthFlagged || t.rambling || t.startFlagged) ? <span className="chip flag">Flags</span> : null}
-            <Icon name="expand" className="chev" />
-          </summary>
-          <div className="stack" style={{ marginTop: 16 }}>
-            <p>{a.note}</p>
-            <div className="stack-sm">
-              <span className="small muted">You said:</span>
-              <blockquote className="quote">
-                <span dir="auto" style={{ display: "block" }}>&ldquo;{a.quote}&rdquo;</span>
-                {a.quoteEnglish ? <span className="muted small" style={{ display: "block", marginTop: 4 }}>In English: &ldquo;{a.quoteEnglish}&rdquo;</span> : null}
-              </blockquote>
+              <button type="button" className="btn btn-text btn-sm" onClick={() => goToAnswer(f.answerNumber)}>
+                Go to answer {f.answerNumber}
+                <Icon name="arrowForward" size={16} />
+              </button>
             </div>
-            {a.turns.map((m, k) => (
-              <TurnMeasuresView key={m.turnId} m={m} label={m.kind === "question" ? "Your answer" : k > 1 ? "Your answer to the second follow-up" : "Your answer to the follow-up"} />
-            ))}
-          </div>
-        </details>
-      ))}
-    </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -289,108 +177,51 @@ function RatingBox({ interviewId, initial, canRate }: { interviewId: string; ini
   );
 }
 
-function useSharedAudio() {
-  const ref = useRef<HTMLAudioElement | null>(null);
-  const [current, setCurrent] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => () => ref.current?.pause(), []);
-  const toggle = (src: string) => {
-    if (!ref.current) {
-      const a = new Audio();
-      a.preload = "none";
-      a.addEventListener("timeupdate", () => setProgress(a.duration ? a.currentTime / a.duration : 0));
-      a.addEventListener("playing", () => setLoading(false));
-      a.addEventListener("ended", () => { setCurrent(null); setProgress(0); });
-      a.addEventListener("error", () => { setLoading(false); setFailed(a.dataset.src ?? null); setCurrent(null); });
-      ref.current = a;
-    }
-    const a = ref.current;
-    setFailed(null);
-    if (current === src) {
-      a.pause();
-      setCurrent(null);
-      return;
-    }
-    a.pause();
-    a.dataset.src = src;
-    a.src = src;
-    setProgress(0);
-    setLoading(true);
-    setCurrent(src);
-    a.play().catch(() => { setLoading(false); setCurrent(null); setFailed(src); });
+/** The ⋯ menu beside the title: rarely needed actions, and what only the team sees. */
+function MoreMenu({ aiCost, onLogs, onDelete }: { aiCost: number | null; onLogs: (() => void) | null; onDelete: (() => void) | null }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      button.current?.focus();
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open]);
+  if (aiCost === null && !onLogs && !onDelete) return null;
+  const pick = (f: () => void) => () => {
+    setOpen(false);
+    f();
   };
-  return { current, progress, loading, failed, toggle };
-}
-
-function AudioButton({ src, label, player }: { src: string; label: string; player: ReturnType<typeof useSharedAudio> }) {
-  const playing = player.current === src;
   return (
-    <span className="ab-wrap">
-      <button
-        type="button"
-        className={`ab ${playing ? "on" : ""}`}
-        onClick={() => player.toggle(src)}
-        aria-label={`${playing ? "Pause" : "Play"} ${label}`}
-        aria-pressed={playing}
-        style={playing ? { ["--p" as string]: `${Math.round(player.progress * 360)}deg` } : undefined}
-      >
-        {playing && player.loading ? <span className="spinner" style={{ width: 16, height: 16 }} /> : <Icon name={playing ? "pause" : "volume"} size={20} />}
+    <div style={{ position: "relative" }}>
+      <button ref={button} type="button" className="btn btn-glass btn-icon" aria-label="More options" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon name="more" size={22} />
       </button>
-      {player.failed === src ? <span className="tiny" role="alert" style={{ color: "var(--error)" }}>Couldn&apos;t play</span> : null}
-    </span>
-  );
-}
-
-function TranscriptView({ interviewId, turns, isStaff = false }: { interviewId: string; turns: T[]; isStaff?: boolean }) {
-  const player = useSharedAudio();
-  const shown = turns.filter((t) => t.answerTranscript || t.questionAudioPath || t.skipped || t.noiseTries);
-  if (!shown.length) return <section className="card"><p className="muted">No answers were recorded in this interview.</p></section>;
-  const url = (t: T, kind: "question" | "answer") => `/api/interviews/${interviewId}/turns/${t.id}/audio?kind=${kind}`;
-  return (
-    <section className="card">
-      <p className="muted small" style={{ marginBottom: 8 }}>Select <Icon name="volume" size={16} /> to hear the interviewer&apos;s question or your answer.</p>
-      {shown.map((t) => (
-        <div key={t.id} className="tr-turn">
-          <div className="tr-q">
-            {t.questionAudioPath ? <AudioButton src={url(t, "question")} label={`question ${t.mainIndex + 1}${t.kind === "followup" ? " follow-up" : ""}`} player={player} /> : <span className="ab-spacer" />}
-            <div className="stack-sm" style={{ gap: 4 }}>
-              <span className="tr-label">{t.kind === "question" ? `Question ${t.mainIndex + 1}` : `${t.followupNumber === 2 ? "Second follow-up" : "Follow-up"} to question ${t.mainIndex + 1}`}</span>
-              {t.toneNote ? <p className="tone-note small">{t.toneNote}</p> : null}
-              <p className="tr-qtext">{t.text}</p>
-              {t.simplerText && t.simplerText !== t.text ? <p className="muted small">In simpler words: {t.simplerText}</p> : null}
-            </div>
+      {open ? (
+        <>
+          <div style={{ position: "fixed", inset: 0, zIndex: 40 }} onClick={() => setOpen(false)} />
+          <div className="glass popover menu">
+            {aiCost !== null ? <span className="menu-info"><span>AI cost</span><strong>${aiCost.toFixed(2)}</strong></span> : null}
+            {onLogs ? (
+              <button type="button" className="btn btn-text btn-sm" onClick={pick(onLogs)}>
+                <Icon name="chart" size={18} />
+                AI call logs
+              </button>
+            ) : null}
+            {onDelete ? (
+              <button type="button" className="btn btn-danger-text btn-sm" onClick={pick(onDelete)}>
+                <Icon name="delete" size={18} />
+                Delete interview
+              </button>
+            ) : null}
           </div>
-          <div className="tr-a">
-            {t.answerAudioPath ? <AudioButton src={url(t, "answer")} label={`your answer to ${t.kind === "question" ? `question ${t.mainIndex + 1}` : `follow-up ${t.mainIndex + 1}`}`} player={player} /> : <span className="ab-spacer" />}
-            <div className="stack-sm" style={{ gap: 4 }}>
-              <span className="tr-label">
-                Your answer{t.answerLengthSec != null ? ` · ${formatDuration(t.answerLengthSec)}` : ""}
-                {t.autoSubmitted ? <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Stopped at {formatDuration(t.limitSec ?? 180)}</span> : null}
-                {t.repeats ? <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Asked to repeat{t.repeats > 1 ? ` ×${t.repeats}` : ""}</span> : null}
-                {t.asks?.map((a) => (
-                  <span key={a} className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>{a === "rephrase" ? "Asked what it meant" : "Asked about time"}</span>
-                ))}
-                {t.noiseTries ? <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }}>Only sounds, no words ×{t.noiseTries}</span> : null}
-                {isStaff && t.toneUnsure ? (
-                  <span className="chip" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.toneEvidence ?? undefined}>Tone unsure: possibly misheard or involuntary</span>
-                ) : null}
-                {isStaff && t.tone && t.tone !== "neutral" ? (
-                  <span className="chip flag" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.toneEvidence ?? undefined}>
-                    Tone: {t.tone}{t.loudness?.shouting ? ` · loud ${t.loudness.loudSec}s` : ""}
-                  </span>
-                ) : null}
-                {isStaff && t.injectionSignals?.length ? (
-                  <span className="chip err" style={{ marginLeft: 8, height: 22, textTransform: "none", letterSpacing: 0 }} title={t.injectionSignals.join(", ")}>Possible prompt injection: {t.injectionSignals.join(", ")}</span>
-                ) : null}
-              </span>
-              {t.answerTranscript ? <p className="tr-atext" dir="auto">{t.answerTranscript}</p> : <p className="muted small">{t.skipped ? "Skipped" : "Not answered"}</p>}
-            </div>
-          </div>
-        </div>
-      ))}
-    </section>
+        </>
+      ) : null}
+    </div>
   );
 }
 
@@ -436,31 +267,15 @@ function ReportSkeleton() {
           </div>
         ))}
       </section>
-      {[0, 1].map((k) => (
-        <section key={k} className="card stack">
-          <div className="row" style={{ flexWrap: "nowrap" }}>
-            <div className="sk" style={{ width: 84, height: 26 }} />
-            <div className="sk" style={{ height: 20, width: "60%" }} />
-          </div>
-          <div className="sk" style={{ height: 14, width: "92%" }} />
-          <div className="sk" style={{ height: 14, width: "70%" }} />
-          <div className="sk" style={{ height: 44, width: "100%", borderRadius: "0 12px 12px 0" }} />
-          <div className="mcs">
-            {[0, 1, 2, 3].map((n) => (
-              <div key={n} className="mc">
-                <div className="sk" style={{ width: 92, height: 92, borderRadius: "50%" }} />
-                <div className="sk" style={{ width: 90, height: 12 }} />
-                <div className="sk" style={{ width: 60, height: 12 }} />
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
+      <section className="card stack">
+        <div className="sk" style={{ width: 180, height: 24 }} />
+        <div className="sk" style={{ height: 180 }} />
+      </section>
     </div>
   );
 }
 
-export function InterviewDetail(props: { interview: Interview; turns: T[]; report: Report | null; rating: Rating | null; aiCalls: AiCallLog[] | null; isOwner: boolean; isStaff: boolean }) {
+export function InterviewDetail(props: { interview: Interview; turns: ViewTurn[]; report: Report | null; rating: Rating | null; aiCalls: AiCallLog[] | null; isOwner: boolean; isStaff: boolean }) {
   const { interview: i } = props;
   const router = useRouter();
   const [report, setReport] = useState<Report | null>(props.report);
@@ -468,7 +283,7 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
     props.report || i.status === "failed" || i.status === "in_progress" || i.endReason === "support" ? "idle" : "working",
   );
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<"report" | "transcript" | "logs">("report");
+  const [logs, setLogs] = useState(false); // team only: the AI call logs, in place of the report
   const [confirmDel, setConfirmDel] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [snack, setSnack] = useState<string | null>(null);
@@ -522,14 +337,21 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
   const meta = [i.targetRole ?? "No role given", i.length === "short" ? "Short interview" : "Standard interview", ...(i.languages?.length ? [`English + ${i.languages.map(languageName).join(" + ")}`] : [])];
 
   return (
-    <main className="page">
+    <main className="page report">
       <div className="page-head">
         <div className="stack-sm">
           <Link href={props.isStaff && !props.isOwner ? "/team" : "/history"} className="btn btn-text btn-sm" style={{ alignSelf: "flex-start", marginLeft: -12 }}>
             <Icon name="arrowBack" size={18} />
             {props.isStaff && !props.isOwner ? "Team view" : "History"}
           </Link>
-          <h1>Feedback report</h1>
+          <div className="head-title">
+            <h1>Feedback report</h1>
+            <MoreMenu
+              aiCost={props.isStaff ? (i.aiCostUsd ?? 0) : null}
+              onLogs={props.aiCalls && !logs ? () => setLogs(true) : null}
+              onDelete={props.isOwner && !i.deletedByUser && i.status !== "in_progress" ? () => setConfirmDel(true) : null}
+            />
+          </div>
           <p className="muted">
             {meta.join(". ")}. <LocalDate iso={i.startedAt} />
             {props.isStaff ? ` · ${i.ownerName} (${i.ownerEmail})` : ""}
@@ -538,28 +360,29 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
             <span className={`chip ${i.status === "completed" ? "ok" : i.status === "failed" ? "err" : i.status === "ended_early" ? "flag" : "info"}`}>{statusLabel(i)}</span>
             {i.deletedByUser ? <span className="chip err">Deleted by user</span> : null}
             {props.isStaff ? (
-              <span className="chip" title={i.rules ? RULE_KEYS.map((k) => `${RULE_NAMES[k]}: ${ruleValue(k, i.rules!)}`).join("\n") : undefined}>
+              <span className="chip" title={i.rules ? RULE_KEYS.map((k) => `${RULE_NAMES[k]}: ${ruleValue(k, rulesOf(i))}`).join("\n") : undefined}>
                 Rules: {rulesLabel(i.rules)}
               </span>
             ) : null}
-            {props.isStaff ? <span className="chip">AI cost ${(i.aiCostUsd ?? 0).toFixed(2)}</span> : null}
-          </div>
-        </div>
-        <div className="row">
-          <div className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === "report"} onClick={() => setTab("report")}>Report</button>
-            <button role="tab" aria-selected={tab === "transcript"} onClick={() => setTab("transcript")}>Transcript &amp; audio</button>
-            {props.aiCalls ? <button role="tab" aria-selected={tab === "logs"} onClick={() => setTab("logs")}>AI call logs</button> : null}
           </div>
         </div>
       </div>
 
-      {tab === "report" ? (
+      {logs && props.aiCalls ? (
+        <div className="stack">
+          <button type="button" className="btn btn-text btn-sm" style={{ alignSelf: "flex-start", marginLeft: -12 }} onClick={() => setLogs(false)}>
+            <Icon name="arrowBack" size={18} />
+            Back to the report
+          </button>
+          <h2>AI call logs</h2>
+          <AiLogs calls={props.aiCalls} />
+        </div>
+      ) : (
         <div className="stack">
           {i.status === "failed" ? (
             <Banner kind="error">
               <strong>This interview failed</strong>
-              {i.failureReason ? ` (${i.failureReason})` : ""}. It was saved with the answers captured before the failure; you can review them under Transcript &amp; audio. Failed interviews don&apos;t get a report{i.countsTowardCap ? ". This one still counts toward the daily limit, because an AI error wasn't what stopped it." : " and don't count toward the daily limit."}
+              {i.failureReason ? ` (${i.failureReason})` : ""}. It was saved with the answers captured before the failure; you can review them below. Failed interviews don&apos;t get a report{i.countsTowardCap ? ". This one still counts toward the daily limit, because an AI error wasn't what stopped it." : " and don't count toward the daily limit."}
             </Banner>
           ) : null}
           {i.status === "in_progress" ? <Banner kind="info">This interview is still in progress. The report appears when it ends.</Banner> : null}
@@ -610,14 +433,12 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
           ) : i.status === "ended_early" && report ? (
             <Banner kind="info">This interview ended early, so the report covers only the answers you gave.</Banner>
           ) : null}
-          {report ? <ReportBody report={report} /> : null}
+          {report ? <Fixes report={report} /> : null}
+          {report ? <LengthChart report={report} minForFollowups={rulesOf(i).flagShortFollowups} /> : null}
+          {state === "none" ? null : <AnswerCards interview={i} turns={props.turns} report={report} isStaff={props.isStaff} />}
           {report ? <RatingBox interviewId={i.id} initial={props.rating} canRate={props.isOwner && !i.deletedByUser} /> : null}
         </div>
-      ) : tab === "transcript" ? (
-        <TranscriptView interviewId={i.id} turns={props.turns} isStaff={props.isStaff} />
-      ) : props.aiCalls ? (
-        <AiLogs calls={props.aiCalls} />
-      ) : null}
+      )}
 
       {props.isOwner && !i.deletedByUser && i.status !== "in_progress" ? (
         <div className="row" style={{ marginTop: 24 }}>
@@ -625,11 +446,6 @@ export function InterviewDetail(props: { interview: Interview; turns: T[]; repor
             <Icon name="add" />
             New interview
           </Link>
-          <span className="spacer" />
-          <button className="btn btn-danger" onClick={() => setConfirmDel(true)}>
-            <Icon name="delete" size={18} />
-            Delete
-          </button>
         </div>
       ) : null}
 

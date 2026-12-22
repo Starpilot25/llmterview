@@ -1,0 +1,112 @@
+/* The report: player, transcript, answer-length chart. Marks are also named in a legend or label, never color alone. */
+.report {
+  --m-speech: color-mix(in srgb, var(--primary) 65%, var(--field));
+  --m-filler: #e0a100;
+  --m-bad: #c3342b;
+  --m-followup: #8f9be8;
+  --m-typical: #1b1b21;
+}
+@media (prefers-color-scheme: dark) {
+  .report { --m-filler: #f2b91d; --m-bad: #ff7a6e; --m-followup: #6470cf; --m-typical: #f2f0f7; }
+}
+
+.head-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.report .page-head > .stack-sm { flex: 1; min-width: 0; }
+.menu { position: absolute; right: 0; top: 48px; z-index: 41; width: max-content; min-width: 200px; padding: 8px; border-radius: var(--r-lg); display: flex; flex-direction: column; }
+.menu .btn { justify-content: flex-start; }
+.menu-info { display: flex; justify-content: space-between; gap: 24px; padding: 8px 12px; font-size: 14px; }
+
+.fixes li > div { display: flex; flex-direction: column; align-items: flex-start; }
+.fixes .btn { margin-left: -12px; }
+
+/* ---------- Answers ---------- */
+.answer { scroll-margin-top: calc(var(--bar-h) + 24px); }
+.ask { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.answer > summary .ask { flex: 1 1 320px; }
+.answer > summary h3 { min-width: 0; }
+@media (max-width: 640px) { .answer > summary .ask { flex-basis: 100%; order: 3; } }
+.ex { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ex-label { font-size: 13px; font-weight: 650; color: var(--on-surface-variant); }
+.ex-text { font-weight: 600; }
+.ex-long { height: auto; white-space: normal; }
+.ex-notes { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.ex-why { display: flex; gap: 8px; font-size: 15px; }
+.ex-why i { flex: none; width: 16px; height: 4px; margin-top: 10px; border-radius: 2px; background: var(--m-bad); }
+.thread { display: flex; flex-direction: column; gap: 24px; margin-left: 20px; padding-left: 20px; border-left: 2px solid var(--outline-variant); }
+@media (max-width: 640px) { .thread { margin-left: 0; padding-left: 14px; } }
+
+/* ---------- Player ---------- */
+.ap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* One surface for the button, the timeline and the stats: the same inset box as everywhere else on the site. */
+.ap-panel { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; padding: 14px 16px 14px 8px; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--field); }
+.ap-panel.no-audio { grid-template-columns: minmax(0, 1fr); padding-left: 16px; }
+.ap-play { margin: 2px 0; align-self: start; }
+.ap-stats { grid-column: -2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; color: var(--on-surface-variant); }
+.ap-clock { font-weight: 650; color: var(--on-surface); font-variant-numeric: tabular-nums; }
+.tl { position: relative; height: 48px; border-radius: var(--r-sm); touch-action: pan-y; }
+/* The line is solid as far as the recording goes, then dashed up to the minimum. */
+.tl::before { content: ""; position: absolute; left: 0; right: 0; top: 23px; border-top: 2px dashed var(--outline-variant); }
+.tl > span { position: absolute; pointer-events: none; }
+.tl-recorded { left: 0; top: 23px; height: 2px; background: var(--outline); }
+.tl-over { top: 0; bottom: 0; background: color-mix(in srgb, var(--m-filler) 22%, transparent); }
+.tl-speech { top: 11px; bottom: 11px; min-width: 2px; border-radius: 3px; background: var(--m-speech); }
+.tl-filler { top: 3px; bottom: 3px; min-width: 4px; border-radius: 2px; background: var(--m-filler); }
+.tl-silence { top: 11px; bottom: 11px; border-radius: 3px; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--m-bad) 55%, transparent) 0 4px, transparent 4px 8px); }
+.tl-rambling { bottom: 0; height: 5px; min-width: 6px; border-radius: 3px; background: var(--m-bad); }
+.tl-limit { top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--on-surface); opacity: .75; }
+.tl-head { top: -4px; bottom: -4px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--primary); box-shadow: 0 0 0 2px var(--field); }
+.tl-seek { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tl:has(.tl-seek:focus-visible) { outline: 3px solid var(--primary); outline-offset: 5px; }
+.tl-tip { bottom: calc(100% + 8px); transform: translateX(-50%); }
+.tl-tip, .lc-tip { z-index: 5; padding: 6px 10px; border-radius: var(--r-sm); background: #2f3036; color: #f2f0f7; font: 600 13px/1.35 var(--font); white-space: nowrap; }
+.tl-ticks { position: relative; height: 18px; margin-top: 6px; font-size: 12px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.tl-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.tl-legend, .lc-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--on-surface-variant); }
+.tl-legend span, .lc-legend span { display: inline-flex; align-items: center; gap: 7px; }
+.tl-legend i { width: 14px; height: 14px; border-radius: 3px; background: var(--m-speech); }
+.tl-legend i.filler { background: var(--m-filler); }
+.tl-legend i.silence { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--m-bad) 55%, transparent) 0 3px, transparent 3px 6px); }
+.tl-legend i.rambling { height: 5px; background: var(--m-bad); }
+.tl-legend i.quoted { background: color-mix(in srgb, var(--primary) 28%, var(--panel)); }
+
+/* The spoken sentence is thickened with a stroke: a real weight change would re-wrap the text while it's being read. */
+.tx-box { overflow: hidden; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--field); }
+.tx-box:has(.tx:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; }
+.tx { --fade: linear-gradient(transparent, #000 var(--above, 0px), #000 calc(100% - var(--below, 0px)), transparent); position: relative; max-height: 144px; padding: 12px 16px; overflow-y: auto; outline: none; font-size: 15px; line-height: 1.7; -webkit-mask-image: var(--fade); mask-image: var(--fade); }
+.tx.following { overflow-y: hidden; }
+.tx .now { -webkit-text-stroke: .7px currentColor; }
+.tx mark { color: inherit; background: none; }
+.tx mark.tx-q { background: color-mix(in srgb, var(--primary) 28%, var(--panel)); border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.tx mark.tx-r { text-decoration: underline 2px var(--m-bad); text-underline-offset: 4px; }
+
+/* ---------- Answer length chart ---------- */
+.lc-legend i { width: 14px; height: 14px; border-radius: 3px; background: var(--primary); }
+.lc-legend i.followup { background: var(--m-followup); }
+.lc-legend i.typical { width: 18px; height: 4px; background: var(--m-typical); }
+.lc-legend i.min { width: 18px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--m-bad); }
+.lc-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px 4px; }
+.lc { display: grid; grid-template-columns: 34px minmax(0, 1fr); padding-top: 8px; }
+.lc-axis { position: relative; height: 180px; font-size: 12px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.lc-axis span { position: absolute; right: 8px; transform: translateY(50%); }
+.lc-plot { position: relative; display: flex; gap: 20px; }
+.lc-lines { position: absolute; left: 0; right: 0; top: 0; height: 180px; border-bottom: 1px solid var(--outline); }
+.lc-grid { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in srgb, var(--outline-variant) 55%, transparent); }
+.lc-group { flex: 1 1 0; min-width: 0; text-align: center; }
+.lc-bars { display: flex; height: 180px; }
+.lc-name { display: block; padding-top: 8px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); white-space: nowrap; }
+.lc-slot { -webkit-appearance: none; appearance: none; position: relative; flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: var(--r-xs); }
+.lc-slot:hover { background: var(--state-hover); }
+.lc-slot > span { position: absolute; pointer-events: none; }
+.lc-bar { left: 50%; bottom: 0; width: min(28px, 70%); transform: translateX(-50%); border-radius: 4px 4px 0 0; background: var(--primary); }
+.lc-bar.followup { background: var(--m-followup); }
+.lc-min { left: 0; right: 0; border-top: 2px dashed var(--m-bad); }
+.lc-typical { left: 50%; width: min(44px, 96%); height: 4px; transform: translate(-50%, 50%); border-radius: 2px; background: var(--m-typical); box-shadow: 0 0 0 2px var(--panel); }
+.lc-val { left: 50%; transform: translate(-50%, -4px); padding: 1px 3px; border-radius: 3px; background: var(--panel); font: 650 13px/1 var(--font); font-variant-numeric: tabular-nums; }
+.lc-tip { left: 50%; top: 4px; transform: translateX(-50%); display: none; text-align: left; }
+.lc-group:first-of-type .lc-slot:first-child .lc-tip { left: 0; transform: none; }
+.lc-group:last-of-type .lc-slot:last-child .lc-tip { left: auto; right: 0; transform: none; }
+.lc-slot:hover .lc-tip, .lc-slot:focus-visible .lc-tip { display: block; }
+
+@media (forced-colors: active) {
+  .tl > span, .tl-legend i, .lc-bar, .lc-typical, .lc-legend i { forced-color-adjust: none; }
+}

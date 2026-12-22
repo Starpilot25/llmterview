@@ -110,9 +110,9 @@ Also check whether "shechita", "shochet", "chalef" and "mashgiach" were transcri
 
 ### Reading the results (Team only)
 
-1. In **Team view**, open the interview, then its transcript.
+1. In **Team view**, open the interview and read the transcript box under each answer's player.
 2. Look for the **Tone: …** and **Possible prompt injection: …** labels. Hover over a label for the reason.
-3. No tone label means either neutral or that the tone check failed. The AI call logs on the same page show which: look for the `tone` step and any error.
+3. No tone label means either neutral or that the tone check failed. The AI call logs in the more options menu beside the title show which: look for the `tone` step and any error.
 
 ## Already done: don't repeat
 

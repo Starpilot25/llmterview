@@ -1,6 +1,6 @@
 // Turns transcripts + analyzer output into the saved Report. Pure (no server imports) so the offline
 // rerun script can use exactly the same logic (spec D2).
-import { countFillers, fillerFlagged, lengthFlagged, lengthMax, normalizeForQuote, perMinute, spokenQuote, startFlagged } from "./measures";
+import { countFillers, fillerFlagged, lengthFlagged, lengthMax, likeIndexes, normalizeForQuote, perMinute, spokenQuote, startFlagged } from "./measures";
 import { reportTextProblem } from "./safety";
 import { otherLanguageShare } from "./languages";
 import { countRepeats, repeatsWorthNoting } from "./speech";
@@ -36,6 +36,7 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[], coun
           answerLengthSec: t.answerLengthSec ?? null,
           timeToStartSec: t.timeToStartSec ?? null,
           fillerCountWithoutLike: countFillers(t.answerWords ?? [], 0, countHesitations).total,
+          likes: likeIndexes(t.answerWords ?? []).map((at) => t.answerWords!.slice(Math.max(0, at - 4), at + 5).map((w, k) => (Math.max(0, at - 4) + k === at ? `*${w.w}*` : w.w)).join(" ")),
           ...(t.toneUnsure ? { misheard: true } : {}),
         })),
       };
@@ -44,7 +45,9 @@ export function buildReportInput(plannedQuestions: string[], turns: Turn[], coun
 
 interface RawTurn {
   turnId: string;
-  likeFillerCount?: number;
+  likeFillers?: number[]; // 1-based, from the numbered list in the prompt
+  likeFillerCount?: number; // what prompts before v9 return instead
+  typicalSec?: number | null;
   rambling?: boolean;
   ramblingQuote?: string | null;
   ramblingQuoteEnglish?: string | null;
@@ -93,6 +96,12 @@ export function validateRawReport(groups: ReportInputGroup[]) {
   };
 }
 
+/** An estimate worth drawing: a sensible number of seconds, rounded so it doesn't look more exact than it is. */
+function typical(sec: unknown): number | null {
+  const n = Number(sec);
+  return sec !== null && Number.isFinite(n) && n >= 5 && n <= 600 ? Math.round(n / 5) * 5 : null;
+}
+
 /** A translation worth showing: present, safe, and not just the quote again. */
 function translation(english: unknown, quote: string | null): string | null {
   if (typeof english !== "string" || !quote || reportTextProblem(english)) return null;
@@ -104,7 +113,7 @@ export function assembleReport(
   turns: Turn[],
   groups: ReportInputGroup[],
   raw: RawReport,
-  meta: { promptVersion: string; model: string; repeatFeedback?: boolean; countHesitations?: boolean },
+  meta: { promptVersion: string; model: string; repeatFeedback?: boolean; countHesitations?: boolean; flagShortFollowups?: boolean },
 ): Report {
   const byId = new Map(turns.map((t) => [t.id, t]));
   const answers: ReportAnswer[] = groups.map((g) => {
@@ -112,7 +121,9 @@ export function assembleReport(
     const measures: TurnMeasures[] = g.turns.map((gt) => {
       const t = byId.get(gt.turnId)!;
       const rt = a.turns?.find((x) => x.turnId === gt.turnId);
-      const like = Math.max(0, Math.min(200, Math.round(Number(rt?.likeFillerCount ?? 0)) || 0));
+      const likes = likeIndexes(t.answerWords ?? []);
+      const likeAt = Array.isArray(rt?.likeFillers) ? likes.filter((_, k) => rt.likeFillers!.some((n) => Number(n) === k + 1)) : null;
+      const like = likeAt ? likeAt.length : Math.max(0, Math.min(200, Math.round(Number(rt?.likeFillerCount ?? 0)) || 0));
       const { total, breakdown, hesitations } = countFillers(t.answerWords ?? [], like, meta.countHesitations);
       const pm = perMinute(total, t.answerLengthSec);
       let ramblingQuote = rt?.rambling ? (rt.ramblingQuote ?? null) : null;
@@ -127,7 +138,7 @@ export function assembleReport(
         ...(Object.keys(hesitations).length ? { hesitations } : {}),
         ...(otherLanguageShare(t.answerWords ?? []) > 0.3 ? { otherLanguage: true } : {}),
         answerLengthSec: t.answerLengthSec ?? null,
-        lengthFlagged: lengthFlagged(t.answerLengthSec, t.limitSec),
+        lengthFlagged: lengthFlagged(t.answerLengthSec, t.limitSec, t.kind === "question" || meta.flagShortFollowups !== false),
         lengthMaxSec: lengthMax(t.limitSec),
         rambling: Boolean(rt?.rambling),
         ramblingQuote,
@@ -135,6 +146,8 @@ export function assembleReport(
         ramblingReason: rt?.rambling ? (rt.ramblingReason ?? null) : null,
         timeToStartSec: t.timeToStartSec ?? null,
         startFlagged: startFlagged(t.timeToStartSec),
+        ...(likeAt ? { likeAt } : {}),
+        typicalSec: typical(rt?.typicalSec),
       };
     });
     const quoteEnglish = translation(a.quoteEnglish, a.quote);

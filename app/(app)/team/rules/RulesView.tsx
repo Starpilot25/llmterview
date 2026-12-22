@@ -10,7 +10,8 @@ const SWITCHES: { key: Exclude<keyof InterviewRules, "followups">; icon: IconNam
   { key: "comments", icon: "volume", text: <>The interviewer responds to tone before its next question, such as &ldquo;Please calm down&rdquo; or &ldquo;I didn&apos;t follow that answer&rdquo;. When off, the report covers it instead.</> },
   { key: "endOnEmpty", icon: "micOff", text: <>When off, the interviewer keeps asking for as long as the person stays.</> },
   { key: "endOnInsults", icon: "warning", text: <>One spoken warning first, then the interview ends. When off, insults and hateful language are only noted in the report.</> },
-  { key: "countHesitations", icon: "chart", text: <>When off, they&apos;re listed under the filler count but don&apos;t add to it or to the flag. &ldquo;Um&rdquo; and &ldquo;uh&rdquo; always count.</> },
+  { key: "countHesitations", icon: "chart", text: <>When off, they&apos;re listed under the recording but aren&apos;t marked on it, and don&apos;t add to the flag. &ldquo;Um&rdquo; and &ldquo;uh&rdquo; always count.</> },
+  { key: "flagShortFollowups", icon: "timer", text: <>When off, only main answers have a 30-second minimum, because a short reply to a follow-up is often enough.</> },
 ];
 
 function SpecNote({ k, rules }: { k: keyof InterviewRules; rules: InterviewRules }) {

@@ -450,40 +450,15 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .tf-select .tf-control { padding-right: 44px; cursor: pointer; text-overflow: ellipsis; }
 .tf-select .tf-box::before { content: ""; position: absolute; right: 18px; top: 50%; width: 8px; height: 8px; margin-top: -6px; border-right: 2px solid var(--on-surface-variant); border-bottom: 2px solid var(--on-surface-variant); transform: rotate(45deg); pointer-events: none; }
 
-/* ---------- Report: measure circles ---------- */
-.mcs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 640px) { .mcs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 18px; } }
-.mc { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
-.mc-ring { width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; border: 4px solid; box-shadow: inset 0 1px 0 var(--glass-edge), 0 6px 18px rgba(32,34,80,.08); }
-.mc-ring.ok { border-color: color-mix(in srgb, var(--success) 70%, transparent); background: color-mix(in srgb, var(--success-container) 55%, transparent); }
-.mc-ring.flag { border-color: #e0a100; background: color-mix(in srgb, var(--warning-container) 70%, transparent); }
-.mc-val { font-family: var(--font-display); font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
-.mc-name { font-size: 13px; font-weight: 650; color: var(--on-surface); }
-.mc-status { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 650; }
-.mc-status.ok { color: #14572d; }
-.mc-status.flag { color: #6b4e00; }
-@media (prefers-color-scheme: dark) { .mc-status.ok { color: var(--success); } .mc-status.flag { color: var(--warning); } }
-
-/* ---------- Transcript with inline audio buttons ---------- */
-.tr-turn { padding: 18px 0; border-top: 1px solid var(--outline-variant); display: flex; flex-direction: column; gap: 12px; }
-.tr-turn:first-of-type { border-top: 0; padding-top: 6px; }
-.tr-q, .tr-a { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: start; }
-.tr-a { margin-left: 28px; padding-left: 16px; border-left: 2px solid var(--outline-variant); }
-@media (max-width: 640px) { .tr-a { margin-left: 12px; padding-left: 12px; } }
-.tr-label { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--on-surface-variant); display: inline-flex; align-items: center; flex-wrap: wrap; }
-.tr-qtext { font-weight: 650; font-size: 16px; line-height: 1.45; }
-.tr-atext { line-height: 1.6; color: var(--on-surface); }
-.ab-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
-.ab-spacer { width: 44px; }
+/* ---------- Round audio button ---------- */
 .ab {
-  --p: 0deg; position: relative; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
+  position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; display: grid; place-items: center;
   color: var(--primary-text); background: color-mix(in srgb, var(--primary-container) 75%, transparent);
   box-shadow: inset 0 1px 0 var(--glass-edge); transition: transform .2s var(--ease-spring), background .2s;
 }
 .ab:hover { background: var(--primary-container); }
 .ab:active { transform: scale(.94); }
 .ab.on { color: var(--on-primary); background: var(--primary); }
-.ab.on::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: conic-gradient(var(--primary) var(--p), color-mix(in srgb, var(--primary) 18%, transparent) 0); -webkit-mask: radial-gradient(circle, transparent 23px, #000 24px); mask: radial-gradient(circle, transparent 23px, #000 24px); }
 
 /* ---------- Shimmer skeleton ---------- */
 .sk { border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--on-surface) 7%, transparent) 0%, color-mix(in srgb, var(--on-surface) 14%, transparent) 40%, color-mix(in srgb, var(--on-surface) 7%, transparent) 80%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
