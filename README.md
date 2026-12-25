@@ -63,6 +63,26 @@ Every AI call is logged in `aiCalls` with its step, prompt version, model, input
 | 13 | Delete | Hidden from the user's History; shown in Team view with "Deleted by user". |
 | 14 | Keys in page source or repo | None: no browser SDKs with keys; `npm run scan-secrets`. |
 
+## AI grader sign-in
+
+Project Rank's AI reviewer can't use Google sign-in or a microphone, so it signs in at **[/grader](https://llmterview.onrender.com/grader)** with the class key. The key is the server setting `GRADER_KEY`, which is never in the repo or the page. That signs it in as the test account **AI Grader**: an ordinary user, no Team view, and no daily limit. For that account only, the interview has a text box, so it can type its answers instead of speaking. Everything after that works the same as for a real user: follow-ups, the report, History and Delete. See DECISIONS.md #89.
+
+## Where we changed the spec, and why
+
+The spec is open to challenge. These are the places we departed from it, or settled something it left open, because the original didn't make sense, contradicted itself, or conflicted with the homework. `SPEC_ISSUES.md` is the full critique, and `DECISIONS.md` has the reasoning for every item (numbers in brackets).
+
+- **Phones are supported** although the spec says laptop or desktop, because the homework grades "usable on a phone" [9].
+- **A 3:00 answer limit with a warning, submitted automatically.** I2 ("only Done ends a turn") and I6 ("ends at 3:00") contradict each other. An optional "+2 minutes" button meets WCAG 2.2.1 Timing Adjustable [4, 31, 32].
+- **One follow-up per main question by default**, because I3 allows 1 or 2 and the report needs a fixed shape. The team can change it on the Interview rules page [6, 73].
+- **"Answer" in the report means a main question plus its follow-up**, because F2–F4 never define it [3].
+- **The 3 fixes come first**, as the spec's mock-up shows twice, although F4 says the report "ends with" them [23].
+- **The daily limit uses the user's own local day.** Failed interviews don't count (as the spec says), ended-early and deleted ones do, and time-zone or self-fail tricks can't reset it [1, 5, 11, 49, 52, 64].
+- **Spoken lead-ins and a repeat request.** Testers couldn't tell a follow-up from a new question, and couldn't ask to hear a question again [42, 43].
+- **The interviewer responds to tone, hate, threats, self-harm and nonsense** with fixed calm lines before its next question. This goes beyond F1 ("no feedback during the interview"), so the rules that stop an interview are settings, mostly off by default [48, 55–58, 73].
+- **Prompt-injection defenses and checks on everything the AI says**, which the spec doesn't mention [44, 60–63].
+- **Hosting on Render** instead of Vercel, by the owners' choice [40].
+- **A test sign-in for the AI grader** with typed answers, required by the course [89].
+
 ## Development
 
 ```bash

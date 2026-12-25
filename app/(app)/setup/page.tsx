@@ -10,5 +10,5 @@ export default async function SetupPage() {
   const v = await requireViewer();
   const s = { ...DEFAULT_SETTINGS, ...(v.settings ?? {}) };
   const { followups } = await rulesForText();
-  return <SetupClient followupText={FOLLOWUP_TEXT[followups]} initialLength={s.defaultLength} initialRole={s.defaultRole} />;
+  return <SetupClient followupText={FOLLOWUP_TEXT[followups]} initialLength={s.defaultLength} initialRole={s.defaultRole} typed={v.isGrader} />;
 }

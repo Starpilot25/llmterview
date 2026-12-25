@@ -1,4 +1,5 @@
 import "server-only";
+import { TYPED_MAX_CHARS, typedWords } from "../grader";
 import { detectInjection, dropScolding, followupProblem, nothingToBuildOn, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
 import { col, bucket } from "./firebase";
 import { claudeJson, listenAgain, logAiCall, transcribe } from "./ai";
@@ -96,7 +97,7 @@ export type SubmitResult =
 export async function submitAnswer(
   i: Interview,
   tId: string,
-  input: { audio: ArrayBuffer | null; mime: string; recordingSec: number; liveSec: number; autoSubmitted: boolean; endAfter: boolean; extensions: number; repeats?: number; loudness?: Loudness | null },
+  input: { audio: ArrayBuffer | null; mime: string; recordingSec: number; liveSec: number; autoSubmitted: boolean; endAfter: boolean; extensions: number; repeats?: number; loudness?: Loudness | null; typed?: { text: string; startSec: number } | null },
 ): Promise<SubmitResult> {
   const turns = await getTurns(i.id);
   const turn = turns.find((t) => t.id === tId);
@@ -122,6 +123,43 @@ export async function submitAnswer(
       throw new HttpError(409, "This question was already skipped.", "stale_turn");
     }
     if (turn.id !== last.id) throw new HttpError(409, "This question was already answered.", "stale_turn");
+    if (input.typed) {
+      // The AI grader's typed answer (it has no microphone). Same checks and steps as speech, minus
+      // the recording: timing is estimated at a normal speaking pace (DECISIONS.md, grader sign-in).
+      const text = input.typed.text.replace(/\s+/g, " ").trim().slice(0, TYPED_MAX_CHARS);
+      if (!text) return nothingHeard();
+      const ask = askKind(text);
+      if (ask) {
+        if (input.endAfter) return { kind: "empty" };
+        await col.turns(i.id).doc(turn.id).update({ emptyTries: 0 });
+        await touch(i.id);
+        return { kind: "ask", ask };
+      }
+      const words = typedWords(text, Math.max(0, Math.min(600, input.typed.startSec)));
+      const spokenSec = words.length ? words[words.length - 1].end + 0.5 : 0;
+      const { timeToStartSec, answerLengthSec } = timing(words, spokenSec);
+      const update: Partial<Turn> = {
+        answerTranscript: text,
+        answerWords: words,
+        unclear: null,
+        answerAudioPath: null,
+        answerAudioMime: null,
+        typed: true,
+        recordingSec: Math.round(spokenSec * 10) / 10,
+        timeToStartSec,
+        answerLengthSec,
+        answeredAt: new Date().toISOString(),
+        autoSubmitted: input.autoSubmitted,
+        extensions: input.extensions,
+        repeats: input.repeats ?? 0,
+        injectionSignals: detectInjection(text),
+        loudness: null,
+        limitSec: ANSWER_MAX_SEC + input.extensions * EXTRA_TIME_SEC,
+      };
+      await col.turns(i.id).doc(turn.id).update(update);
+      Object.assign(turn, update);
+      await touch(i.id);
+    } else {
     if (!input.audio || input.audio.byteLength < 200) return nothingHeard();
     const mime = input.mime || "audio/webm";
     const path = `audio/${i.id}/${turn.id}-answer.${extFor(mime)}`;
@@ -171,6 +209,7 @@ export async function submitAnswer(
     await col.turns(i.id).doc(turn.id).update(update);
     Object.assign(turn, update);
     await touch(i.id);
+    }
   }
 
   // Tone of this answer, read while the follow-up is written (so it adds no wait). Never blocks the interview.

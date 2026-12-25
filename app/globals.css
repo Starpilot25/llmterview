@@ -570,3 +570,8 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
   .popover.glass, .dialog.glass { background: var(--panel); }
   .backdrop, .lp-glow { display: none; }
 }
+
+/* The AI grader's typed answer box (test account only) */
+.typed-answer { width: 100%; box-sizing: border-box; min-height: 140px; resize: vertical; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--outline); background: transparent; color: var(--on-surface); font: 16px/1.5 var(--font); }
+.typed-answer:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: transparent; }
+.typed-answer:disabled { opacity: 0.6; }

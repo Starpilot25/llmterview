@@ -54,6 +54,7 @@ export interface Turn {
   unclear?: Unclear[] | null; // parts that may have been misheard, so nothing is built on them
   answerAudioPath?: string | null;
   answerAudioMime?: string | null;
+  typed?: boolean; // typed by the AI grader's test account instead of spoken
   recordingSec?: number | null; // question end -> Done answering
   timeToStartSec?: number | null; // question end -> first word
   answerLengthSec?: number | null; // first word -> Done answering

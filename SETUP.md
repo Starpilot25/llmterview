@@ -90,6 +90,7 @@ Use the **same Google Cloud project** Firebase created: <https://console.cloud.g
    | `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_STORAGE_BUCKET` | from step 2 |
    | `DEEPGRAM_API_KEY`, `ANTHROPIC_API_KEY` | from step 4 |
    | `TEAM_EMAILS` | `maorninja@outlook.com,yonatanmgoldstein@gmail.com` |
+   | `GRADER_KEY` | the class key for the AI grader's test sign-in at `/grader` (from the course; never commit it) |
    | `INSTRUCTOR_EMAILS` | the instructor's Google email, if known |
 
    Render sets `PORT` itself. Paste `FIREBASE_PRIVATE_KEY` exactly as it appears in the JSON file, `\n` sequences included.

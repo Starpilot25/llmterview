@@ -94,7 +94,7 @@ export function capStatus(viewer: Viewer, interviews: Interview[], tz: string, n
   // A failed interview counts only when no AI error was logged for it (DECISIONS.md #52).
   const counted = interviews.filter((i) => (i.status !== "failed" || i.countsTowardCap) && countsTowardToday(i, tz, now));
   const used = counted.length;
-  const exempt = viewer.isStaff;
+  const exempt = viewer.isStaff || viewer.isGrader; // the grader repeats tests, so it has no daily limit
   const left = exempt ? Infinity : Math.max(0, DAILY_CAP - used);
   return {
     exempt,

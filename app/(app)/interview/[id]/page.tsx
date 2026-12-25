@@ -27,6 +27,7 @@ export default async function InterviewPage({ params }: { params: Promise<{ id: 
       initialTurn={last ? publicTurn(last, i.plannedQuestions ?? []) : null}
       lastAnswered={!!last?.answerTranscript}
       settings={{ ...DEFAULT_SETTINGS, ...(v.settings ?? {}) }}
+      typed={v.isGrader}
     />
   );
 }

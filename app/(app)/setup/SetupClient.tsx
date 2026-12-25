@@ -62,7 +62,7 @@ function MicHelp({ error }: { error: MicError }) {
   );
 }
 
-export function SetupClient({ initialLength = "short", initialRole = "", followupText }: { initialLength?: "short" | "standard"; initialRole?: string; followupText: string }) {
+export function SetupClient({ initialLength = "short", initialRole = "", followupText, typed = false }: { initialLength?: "short" | "standard"; initialRole?: string; followupText: string; typed?: boolean }) {
   const router = useRouter();
   const [support, setSupport] = useState<SupportResult | null>(null);
   const [cap, setCap] = useState<Cap | null>(null);
@@ -152,7 +152,8 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
   const langs = useLanguages(role);
   const capReached = !!cap && !cap.exempt && (cap.left ?? 0) <= 0;
   const micReady = mic.kind === "live" && mic.heard;
-  const canStart = !!support?.ok && micReady && !!cap && !capReached && !starting;
+  // The AI grader's test account types its answers, so it needs no microphone and no recording support.
+  const canStart = (typed || (!!support?.ok && micReady)) && !!cap && !capReached && !starting;
 
   const failStart = async (id: string) => {
     const f = await api<{ refunded: boolean }>(`/api/interviews/${id}/fail`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reason: "AI timeout or error while preparing questions" }) });
@@ -206,13 +207,13 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
           <h1>New interview</h1>
           <p className="muted">
             Behavioral interview.{" "}
-            {cap ? (cap.exempt ? "Team account: no daily limit." : `${cap.left} of ${cap.cap} interviews left today.`) : capErr ? null : "Checking today's limit…"}
+            {cap ? (cap.exempt ? (typed ? "Test account: no daily limit." : "Team account: no daily limit.") : `${cap.left} of ${cap.cap} interviews left today.`) : capErr ? null : "Checking today's limit…"}
           </p>
         </div>
       </div>
 
       <div className="stack">
-        {support && !support.ok ? (
+        {!typed && support && !support.ok ? (
           <Banner kind="error">
             <strong>{support.title}</strong> {support.reason}
           </Banner>
@@ -269,7 +270,10 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
               <span className="chip info">Say a few words to test it</span>
             ) : null}
           </div>
-          {mic.kind === "idle" || mic.kind === "asking" ? (
+          {typed ? (
+            <p className="muted small" style={{ margin: 0 }}>Not needed: this test account types its answers instead of speaking.</p>
+          ) : null}
+          {!typed && (mic.kind === "idle" || mic.kind === "asking") ? (
             <div className="row">
               <button className="btn btn-tonal" onClick={() => checkMic()} disabled={mic.kind === "asking" || !support?.ok}>
                 {mic.kind === "asking" ? <span className="spinner" /> : <Icon name="mic" />}
@@ -335,7 +339,9 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
             <p className="muted small">
               {capReached
                 ? `Start is available again at ${resetText}.`
-                : support && !support.ok
+                : typed
+                  ? "The interviewer will speak first. Type each answer, then click Done answering."
+                  : support && !support.ok
                   ? "See the message at the top of this page to start."
                   : !micReady
                     ? "Finish the microphone check to start."

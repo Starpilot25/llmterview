@@ -60,7 +60,7 @@ function StructureHint({ id, followup }: { id: StructureId; followup: boolean })
   );
 }
 
-export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; languages: string[]; structures: StructureId[]; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings }) {
+export function InterviewClient(props: { interviewId: string; numQuestions: number; targetRole: string | null; languages: string[]; structures: StructureId[]; initialTurn: PTurn | null; lastAnswered: boolean; settings?: UserSettings; typed?: boolean }) {
   const { interviewId: id, numQuestions } = props;
   const settings = props.settings ?? DEFAULT_SETTINGS;
   const router = useRouter();
@@ -99,6 +99,12 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   const repeatRef = useRef<() => void>(() => {});
   const askRef = useRef<(k: Exclude<AskKind, "repeat">) => void>(() => {});
   const turnRef = useRef<PTurn | null>(props.initialTurn);
+  // The AI grader's test account types its answers: no microphone, no recording (class requirement).
+  const typedMode = !!props.typed;
+  const [typedText, setTypedText] = useState("");
+  const typingActive = useRef(false);
+  const firstKeyAt = useRef<number | null>(null);
+  const answering = () => !!rec.current || typingActive.current;
   const audioCache = useRef<{ id: string; bytes: ArrayBuffer } | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
   const [refunded, setRefunded] = useState(true);
@@ -199,6 +205,25 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   );
 
   const listen = useCallback(async () => {
+    if (typedMode) {
+      setTypedText("");
+      firstKeyAt.current = null;
+      setLiveNote(null);
+      setElapsed(0);
+      limitRef.current = ANSWER_MAX_SEC;
+      extensions.current = 0;
+      setLimit(ANSWER_MAX_SEC);
+      typingActive.current = true;
+      startAt.current = performance.now();
+      setPhase("listening");
+      clearTimer();
+      timer.current = window.setInterval(() => {
+        const s = (performance.now() - startAt.current) / 1000;
+        setElapsed(s);
+        if (s >= limitRef.current) autoSubmitRef.current();
+      }, 250);
+      return;
+    }
     const mic = currentMic();
     if (!mic) {
       setPhase("gate");
@@ -311,21 +336,32 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
 
   const submit = useCallback(
     async (opts: { auto?: boolean; endAfter?: boolean } = {}) => {
-      if (busy.current || !rec.current || !turn) return;
+      if (busy.current || !answering() || !turn) return;
       busy.current = true;
       clearTimer();
       const r = rec.current;
       rec.current = null;
+      const typedAnswer = typingActive.current ? typedText : null;
+      const typedStartSec = firstKeyAt.current !== null ? (firstKeyAt.current - startAt.current) / 1000 : 0;
+      const typedSec = (performance.now() - startAt.current) / 1000;
+      typingActive.current = false;
       setPhase(opts.endAfter ? "ending" : "processing");
-      const { blob, mime, seconds, liveSeconds } = await r.stop();
+      const rec0 = r ? await r.stop() : null;
       const loud = summarizeLoudness(meter.current?.stop() ?? [], baseline());
       meter.current = null;
       if (loud.medianDb !== null) priorMedians.current.push(loud.medianDb);
       const res = await withRetry<SubmitRes>(opts.endAfter ? "Saving your last answer" : "Next question", () => {
         const fd = new FormData();
-        fd.append("audio", blob, `answer.${mime.includes("mp4") ? "m4a" : "webm"}`);
-        fd.append("recordingSec", String(seconds));
-        fd.append("liveSec", String(liveSeconds));
+        if (rec0) {
+          fd.append("audio", rec0.blob, `answer.${rec0.mime.includes("mp4") ? "m4a" : "webm"}`);
+          fd.append("recordingSec", String(rec0.seconds));
+          fd.append("liveSec", String(rec0.liveSeconds));
+        } else {
+          fd.append("typed", typedAnswer ?? "");
+          fd.append("typedStartSec", String(Math.max(0, typedStartSec)));
+          fd.append("recordingSec", String(typedSec));
+          fd.append("liveSec", "0");
+        }
         fd.append("autoSubmitted", String(!!opts.auto));
         fd.append("endAfter", String(!!opts.endAfter));
         fd.append("extensions", String(extensions.current));
@@ -371,7 +407,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       }
       await speak(res.turn);
     },
-    [goToReport, id, listen, speak, turn, withRetry],
+    [goToReport, id, listen, speak, turn, typedText, withRetry],
   );
 
   useEffect(() => {
@@ -381,9 +417,10 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   // Throws away what was recorded so far and plays the question again; the answer then starts fresh.
   const repeatQuestion = useCallback(() => {
     const t = turnRef.current;
-    if (busy.current || !rec.current || !t || finished.current) return;
-    rec.current.cancel();
+    if (busy.current || !answering() || !t || finished.current) return;
+    rec.current?.cancel();
     rec.current = null;
+    typingActive.current = false;
     meter.current?.stop();
     meter.current = null;
     clearTimer();
@@ -407,6 +444,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       busy.current = true;
       rec.current?.cancel();
       rec.current = null;
+      typingActive.current = false;
       meter.current?.stop();
       meter.current = null;
       clearTimer();
@@ -468,7 +506,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   }, [props.initialTurn, props.lastAnswered, speak]);
 
   useEffect(() => {
-    if (isAudioUnlocked() && currentMic()) {
+    if (isAudioUnlocked() && (typedMode || currentMic())) {
       startCamera();
       begin();
     } else setPhase("gate");
@@ -515,7 +553,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             className="btn btn-filled btn-lg"
             onClick={async () => {
               await unlockAudio();
-              const m = await getMic();
+              const m = typedMode ? { ok: true as const } : await getMic();
               if (!m.ok) {
                 setFatal("We can't reach your microphone. Allow microphone access for this site, then reload the page.");
                 setPhase("error");
@@ -702,6 +740,26 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           </Banner>
         ) : null}
 
+        {typedMode ? (
+          <section className="card stack" aria-labelledby="typed-h">
+            <h2 id="typed-h" style={{ fontSize: 17 }}>Your answer</h2>
+            <p className="muted small" style={{ margin: 0 }}>Test account: type your answer instead of speaking, then select Done answering.</p>
+            <label htmlFor="typed-answer" className="sr-only">Your answer</label>
+            <textarea
+              id="typed-answer"
+              className="typed-answer"
+              rows={6}
+              maxLength={6000}
+              value={typedText}
+              disabled={phase !== "listening"}
+              placeholder={phase === "listening" ? "Type your answer here…" : "You can type when the interviewer has finished speaking."}
+              onChange={(e) => {
+                if (firstKeyAt.current === null) firstKeyAt.current = performance.now();
+                setTypedText(e.target.value);
+              }}
+            />
+          </section>
+        ) : (
         <section className="card stack" aria-labelledby="lt">
           <div className="row">
             <h2 id="lt" style={{ fontSize: 17 }}>Live transcript</h2>
@@ -730,6 +788,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           )}
           {liveNote && phase === "listening" ? <p className="muted small">{liveNote}</p> : null}
         </section>
+        )}
 
         {repeatNote && (phase === "speaking" || phase === "listening") ? (
           <p className="muted small" role="status" style={{ textAlign: "center", margin: 0 }}>{repeatNote}</p>
@@ -745,6 +804,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           </button>
         </div>
         <p className="muted small" style={{ textAlign: "center" }}>
+          {typedMode ? "Typing \u201cWhat do you mean?\u201d, \u201cHow long do I have?\u201d or \u201cSkip this question\u201d works the same as saying it. " : null}
           Pausing never ends your turn. Take your time to think. Didn&apos;t catch the question? Say &ldquo;Could you repeat that?&rdquo; at the start of your answer. You can also ask &ldquo;What do you mean?&rdquo; or &ldquo;How long do I have?&rdquo;, or say &ldquo;Skip this question&rdquo;. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
         </p>
       </div>

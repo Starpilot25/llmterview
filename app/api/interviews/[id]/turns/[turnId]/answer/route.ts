@@ -43,6 +43,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       mime = (file.type || "audio/webm").split(";")[0];
     }
     const num = (k: string) => Math.max(0, Math.min(600, Number(form.get(k)) || 0));
+    // Typed answers are only for the AI grader's test account; everyone else answers by voice (spec).
+    const typedText = form.get("typed");
+    const typed = v.isGrader && typeof typedText === "string" ? { text: typedText, startSec: num("typedStartSec") } : null;
     const result = await submitAnswer(i, turnId, {
       audio,
       mime,
@@ -53,6 +56,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       extensions: Math.max(0, Math.min(50, Math.floor(Number(form.get("extensions")) || 0))),
       repeats: Math.max(0, Math.min(50, Math.floor(Number(form.get("repeats")) || 0))),
       loudness: parseLoudness(form.get("loudness")),
+      typed,
     });
     return Response.json(result);
   } catch (e) {

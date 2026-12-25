@@ -1,4 +1,5 @@
 import "server-only";
+import { isGraderUid } from "../grader";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { col } from "./firebase";
@@ -8,6 +9,7 @@ import type { Account, Role } from "../types";
 export interface Viewer extends Account {
   role: Role;
   isStaff: boolean; // team or instructor
+  isGrader: boolean; // the AI grader's test account: an ordinary user, no daily limit, types its answers
 }
 
 const splitEmails = (s: string | undefined | null) =>
@@ -49,8 +51,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const snap = await col.accounts().doc(uid).get();
   if (!snap.exists) return null;
   const acct = snap.data() as Account;
-  const role = await roleFor(acct.email);
-  return { ...acct, uid, role, isStaff: role !== "user" };
+  // The grader is always an ordinary user, whatever any list says.
+  const grader = isGraderUid(uid);
+  const role = grader ? "user" : await roleFor(acct.email);
+  return { ...acct, uid, role, isStaff: role !== "user", isGrader: grader };
 });
 
 /** For pages: signed in AND notice accepted, or redirect. */
