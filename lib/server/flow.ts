@@ -1,5 +1,5 @@
 import "server-only";
-import { TYPED_MAX_CHARS, typedWords } from "../grader";
+import { TYPED_MAX_CHARS, TYPED_START_SEC, typedWords } from "../grader";
 import { detectInjection, dropScolding, followupProblem, nothingToBuildOn, questionProblem, repeatsQuestion, FALLBACK_FOLLOWUP } from "../safety";
 import { col, bucket } from "./firebase";
 import { claudeJson, listenAgain, logAiCall, transcribe } from "./ai";
@@ -135,7 +135,7 @@ export async function submitAnswer(
         await touch(i.id);
         return { kind: "ask", ask };
       }
-      const words = typedWords(text, Math.max(0, Math.min(600, input.typed.startSec)));
+      const words = typedWords(text, TYPED_START_SEC);
       const spokenSec = words.length ? words[words.length - 1].end + 0.5 : 0;
       const { timeToStartSec, answerLengthSec } = timing(words, spokenSec);
       const update: Partial<Turn> = {

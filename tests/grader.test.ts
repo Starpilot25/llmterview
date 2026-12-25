@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GRADER_EMAIL, GRADER_UID, isGraderUid, typedWords, TYPED_WPM } from "../lib/grader";
+import { GRADER_EMAIL, GRADER_UID, isGraderUid, typedWords, TYPED_START_SEC, TYPED_WPM } from "../lib/grader";
 import { countFillers, timing } from "../lib/measures";
 
 test("only the fixed grader account is the grader", () => {
@@ -21,4 +21,8 @@ test("typed answers get speech-like timings, so the measures still work", () => 
   // 14 words at TYPED_WPM words per minute (plus the half-second pad after the last word)
   assert.ok(Math.abs((answerLengthSec ?? 0) - ((13 + 0.8) * 60) / TYPED_WPM - 0.5) < 0.2);
   assert.equal(countFillers(words).total, 2); // "um", "uh"
+});
+
+test("typed answers never get a slow start", () => {
+  assert.ok(TYPED_START_SEC < 10); // the slow-start flag is over 10 seconds
 });

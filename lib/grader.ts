@@ -11,6 +11,12 @@ export function isGraderUid(uid: string | null | undefined): boolean {
   return uid === GRADER_UID;
 }
 
+/**
+ * Typed answers start at this fixed point. The time before the first keystroke isn't used: an AI reviewer
+ * types slowly, so every typed answer would otherwise be flagged "slow start" with a long silence.
+ */
+export const TYPED_START_SEC = 1;
+
 /** Speaking pace used to estimate how long a typed answer would take to say. */
 export const TYPED_WPM = 150;
 export const TYPED_MAX_CHARS = 6000;
