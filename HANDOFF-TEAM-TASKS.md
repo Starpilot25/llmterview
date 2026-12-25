@@ -214,3 +214,7 @@ Also done on Dec 16 by Yonatan's session, approved by Yonatan: a failed intervie
 - The deadline has been moved, so this isn't a last-minute change.
 - **Interview rules page** (`/team/rules`, DECISIONS #73): choices that departed from the spec are now settings, off by default except ending after repeated insults. You can change them too, and the page lists who changed what. `lib/prompts.ts` (follow-up v15) and `lib/safety.ts` changed again, so please pull first. The suite now has 69 cases.
 - Lost connections now end early instead of failing (#74), and the interviewer's voice starts while it's still being made (#75).
+
+## In progress: Yonatan's session, Dec 25
+
+- **Building the AI grader sign-in** (class announcement): a `/grader` page, the key in Render env `GRADER_KEY`, a fixed "AI Grader" user account with no daily cap, and a typed-answer box for that account only. This touches `lib/server/auth.ts`, the answer route, `lib/server/flow.ts` (submitAnswer), `InterviewClient.tsx` and `SetupClient.tsx`. Please hold off on those files until this note says it's done.
