@@ -575,3 +575,9 @@ textarea.tf-control { padding-top: 18px; min-height: 96px; }
 .typed-answer { width: 100%; box-sizing: border-box; min-height: 140px; resize: vertical; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--outline); background: transparent; color: var(--on-surface); font: 16px/1.5 var(--font); }
 .typed-answer:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: transparent; }
 .typed-answer:disabled { opacity: 0.6; }
+
+/* Tips under the interview buttons */
+.tips { text-align: center; }
+.tips p { margin: 0; }
+.tips summary { cursor: pointer; color: var(--primary-text); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.tips ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

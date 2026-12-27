@@ -39,14 +39,20 @@ How LLMterview handles it: "um", "uh" and "basically" are counted by code. "You 
 **Counting "um" when speech-to-text removes it.** Acceptance check 6 ("the filler count... is 4, 5 or 6") vs the measures table. Many speech-to-text models, such as OpenAI Whisper, drop "um" and "uh" by default, so the check fails unless the provider keeps them.
 How LLMterview handles it: Deepgram with filler words turned on.
 
+**A filler check that allows for its own error.** Acceptance check 6 vs the measures table. Five "um"s may be counted as 4, 5 or 6, so the spec accepts that the count can be off by 20%. The flag has no such margin: "more than 5 per minute" is exact, so a one-word miscount can decide whether an answer is flagged.
+How LLMterview handles it: it keeps the spec's exact threshold, and the Measures button lists the words that were counted, so the user can judge a borderline flag.
+
 **15 seconds of silence must not end the answer.** Acceptance check 3 vs I2. Streaming speech-to-text normally closes on silence (end-of-speech detection) or drops idle connections. A 15-second gap is longer than most defaults.
 How LLMterview handles it: end-of-speech events never end a turn; only Done answering or the 3:00 limit does. Audio, including silence, streams continuously, so the live transcript connection stays open.
 
-**"Rambling" is two different things, judged by a model.** Measures table. "Repeats a point" is about repetition, but "never reaches a result" is about structure, and some honest answers about ongoing work have no result. "The analyzer judges so" makes the flag circular, and it is a yes/no unlike the other three measures.
+**"Rambling" is two different things, judged by a model.** Measures table. "Repeats a point" is about repetition, but "never reaches a result" is about structure, and some honest answers about ongoing work have no result. "The analyzer judges so" makes the flag circular, and it is a yes/no unlike the other three measures. The flag must also quote "where," but an answer that never reaches a result has no such place: the problem is something that was never said.
 How LLMterview handles it: it follows the spec with one yes/no flag, and when it's Yes it shows the analyzer's reason and a quote that is checked against the transcript. The card header says "Rambling", the player marks it on the timeline, and the quoted sentence is highlighted in the transcript.
 
 **"Time to start" has no clear starting point.** Measures table vs Interview screen. "The end of the question" can mean when the text appears or when the spoken audio ends. It is also unclear what happens when the user starts speaking before the question finishes.
 How LLMterview handles it: recording starts the moment the question audio finishes, and time to start is the first word's position in that recording. Speech during the question isn't recorded.
+
+**A 10-second start limit punishes thinking.** Measures table vs Problem statement. The spec faults today's voice modes because they "cut you off when you pause to think," then flags any answer that starts more than 10 seconds after the question. Taking a moment to pick a good example is sound interview practice, so the flag marks good behavior as a problem.
+How LLMterview handles it: it follows the spec's 10-second flag, but nothing is cut off, the interview screen says "Pausing never ends your turn", and a wait under 10 seconds isn't marked at all.
 
 **Flag thresholds ignore follow-ups and the answer limit.** Measures table vs I3, I6. A follow-up that is answered in 20 seconds is flagged "under 30 seconds," although short answers are normal for follow-ups. The 2-minute flag is also below the 3-minute limit that I6 allows.
 How LLMterview handles it: it applies the spec's thresholds to every answer, as written, unless the team turns off the follow-up rule on the Interview rules page. Follow-ups are threaded under the answer they follow, each with its own player, so a short follow-up is easy to read in context.
@@ -67,6 +73,9 @@ How LLMterview handles it: it puts these requirements in the prompt and treats c
 
 **"Question 2 of 3" once follow-ups exist.** Interview mock-up, S3, I3, I7. Short has 3 questions, but each answer gets 1 or 2 follow-ups. It is unclear whether follow-ups count in the header, and who picks 1 or 2.
 How LLMterview handles it: the header counts main questions only and shows a "Follow-up" label. A question gets a follow-up, and at most a second one, only when the answer leads to it (something important left unexplained, or no result). The team can change this on the Interview rules page.
+
+**Follow-ups that never end.** I3 vs F2, F3. I3 asks for 1 or 2 follow-ups "after each answer." F2 and F3 use "each answer" without excluding follow-up answers, and if a reply to a follow-up is an answer too, it needs its own follow-up, and so on. Read literally, the first question never finishes.
+How LLMterview handles it: follow-ups belong to the main question, with at most two for each, and the next main question comes after them.
 
 **"Per answer" in the report.** F2, F3, F4, Report mock-up. Follow-up answers are answers too, but the mock-up lists "Answer 1, 2, 3" for three questions, and the measures would apply to all answers.
 How LLMterview handles it: each main question and its follow-ups form one numbered answer with one note and quote. Follow-ups are threaded under the answer they follow. Each answer has its own player, which marks speech, filler words, long silences and rambling on a timeline, and the card header names any problem. One Answer length chart per interview compares each answer's actual time with the AI's typical time and the 0:30 minimum.

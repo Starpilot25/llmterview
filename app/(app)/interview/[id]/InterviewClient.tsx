@@ -9,6 +9,7 @@ import { formatDuration } from "@/lib/measures";
 import { ANSWER_MAX_SEC } from "@/lib/types";
 import { DEFAULT_SETTINGS, EXTRA_TIME_SEC, type UserSettings } from "@/lib/settings";
 import { languageName } from "@/lib/languages";
+import { canSkipAudio } from "@/lib/grader";
 import { askKind, REPEAT_WINDOW_SEC, type AskKind } from "@/lib/repeat";
 import { STRUCTURES, type StructureId } from "@/lib/structure";
 
@@ -104,6 +105,10 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
   const [typedText, setTypedText] = useState("");
   const typingActive = useRef(false);
   const firstKeyAt = useRef<number | null>(null);
+  const typedBox = useRef<HTMLTextAreaElement>(null);
+  // Set by Skip audio for the clip that is loading or playing (test account only).
+  const skipped = useRef(false);
+  const [skipping, setSkipping] = useState(false);
   const answering = () => !!rec.current || typingActive.current;
   const audioCache = useRef<{ id: string; bytes: ArrayBuffer } | null>(null);
   const [repeatNote, setRepeatNote] = useState("");
@@ -276,6 +281,12 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
       }
       turnRef.current = t;
       setTurn(t);
+      // The last answer is already submitted or thrown away, so it doesn't stay on screen under the new question
+      setFinalText("");
+      setInterim("");
+      setTypedText("");
+      skipped.current = false;
+      setSkipping(false);
       setPhase("speaking");
       const cached = audioCache.current?.id === `${t.id}:${clip}` ? audioCache.current.bytes : null;
       const load = () => withRetry<Response>("Interviewer voice", async () => {
@@ -304,6 +315,10 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           }
           const res = await load();
           if (!res || finished.current) return;
+          if (skipped.current) {
+            res.body?.cancel().catch(() => {}); // the server still saves the clip, for a replay
+            break;
+          }
           let bytes: ArrayBuffer | null;
           if (res.body && res.headers.get("content-type") === "audio/wav") {
             const p = playStream(res.body, setLevel);
@@ -317,6 +332,7 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
           break;
         } catch {
           if (finished.current) return;
+          if (skipped.current) break;
           if (tries < 2 && !cached) continue;
           setNotice({ kind: "info", text: "The question audio couldn't play on this device. Read the question above and answer when you're ready." });
           break;
@@ -327,6 +343,16 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
     },
     [id, listen, withRetry],
   );
+
+  /** Stops the voice; speak() then opens the answer box. If the voice is still loading, it's skipped once it arrives. */
+  const skipAudio = () => {
+    skipped.current = true;
+    setSkipping(true);
+    player.current?.stop();
+  };
+  useEffect(() => {
+    if (phase === "listening" && skipped.current) typedBox.current?.focus(); // the Skip audio button is gone
+  }, [phase]);
 
   const goToReport = useCallback(() => {
     finished.current = true;
@@ -742,17 +768,26 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
 
         {typedMode ? (
           <section className="card stack" aria-labelledby="typed-h">
-            <h2 id="typed-h" style={{ fontSize: 17 }}>Your answer</h2>
+            <div className="row">
+              <h2 id="typed-h" style={{ fontSize: 17 }}>Your answer</h2>
+              <span className="spacer" />
+              {canSkipAudio(typedMode, phase) ? (
+                <button type="button" className="btn btn-tonal btn-sm" onClick={skipAudio} disabled={skipping}>
+                  {skipping ? "Skipping…" : "Skip audio"}
+                </button>
+              ) : null}
+            </div>
             <p className="muted small" style={{ margin: 0 }}>Test account: type your answer instead of speaking, then select Done answering.</p>
             <label htmlFor="typed-answer" className="sr-only">Your answer</label>
             <textarea
+              ref={typedBox}
               id="typed-answer"
               className="typed-answer"
               rows={6}
               maxLength={6000}
               value={typedText}
               disabled={phase !== "listening"}
-              placeholder={phase === "listening" ? "Type your answer here…" : "You can type when the interviewer has finished speaking."}
+              placeholder={phase === "listening" ? "Type your answer here…" : "You can type when the interviewer has finished speaking, or select Skip audio."}
               onChange={(e) => {
                 if (firstKeyAt.current === null) firstKeyAt.current = performance.now();
                 setTypedText(e.target.value);
@@ -803,10 +838,21 @@ export function InterviewClient(props: { interviewId: string; numQuestions: numb
             Done answering
           </button>
         </div>
-        <p className="muted small" style={{ textAlign: "center" }}>
-          {typedMode ? "Typing \u201cWhat do you mean?\u201d, \u201cHow long do I have?\u201d or \u201cSkip this question\u201d works the same as saying it. " : null}
-          Pausing never ends your turn. Take your time to think. Didn&apos;t catch the question? Say &ldquo;Could you repeat that?&rdquo; at the start of your answer. You can also ask &ldquo;What do you mean?&rdquo; or &ldquo;How long do I have?&rdquo;, or say &ldquo;Skip this question&rdquo;. {settings.extraTimeButton ? "An answer can run 3 minutes, and you can add more time when it's running out." : "An answer can run 3 minutes."}
-        </p>
+        <div className="tips muted small">
+          <p>
+            Pausing never ends your turn. An answer can run 3 minutes{settings.extraTimeButton ? ", and you can add more time when it's running out" : ""}.
+          </p>
+          <details>
+            <summary>More tips</summary>
+            <p>{typedMode ? "Type" : "Say"} one of these at the start of your answer:</p>
+            <ul>
+              <li>&ldquo;Could you repeat that?&rdquo; to hear the question again</li>
+              <li>&ldquo;What do you mean?&rdquo; to get it in simpler words</li>
+              <li>&ldquo;How long do I have?&rdquo; to hear the time limit</li>
+              <li>&ldquo;Skip this question&rdquo; to move on</li>
+            </ul>
+          </details>
+        </div>
       </div>
 
       <ConfirmDialog

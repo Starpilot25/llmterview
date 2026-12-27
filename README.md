@@ -65,7 +65,7 @@ Every AI call is logged in `aiCalls` with its step, prompt version, model, input
 
 ## AI grader sign-in
 
-Project Rank's AI reviewer can't use Google sign-in or a microphone, so it signs in at **[/grader](https://llmterview.onrender.com/grader)** with the class key. The key is the server setting `GRADER_KEY`, which is never in the repo or the page. That signs it in as the test account **AI Grader**: an ordinary user, no Team view, and no daily limit. For that account only, the interview has a text box, so it can type its answers instead of speaking. Everything after that works the same as for a real user: follow-ups, the report, History and Delete. See DECISIONS.md #89.
+Project Rank's AI reviewer can't use Google sign-in or a microphone, so it signs in at **[/grader](https://llmterview.onrender.com/grader)** with the class key. The key is the server setting `GRADER_KEY`, which is never in the repo or the page. That signs it in as the test account **AI Grader**: an ordinary user, no Team view, and no daily limit. For that account only, the interview has a text box, so it can type its answers instead of speaking, and a **Skip audio** button, so it doesn't have to wait for each question to be read out. Everything after that works the same as for a real user: follow-ups, the report, History and Delete. See DECISIONS.md #89 and #92.
 
 ## Where we changed the spec, and why
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GRADER_EMAIL, GRADER_UID, isGraderUid, typedWords, TYPED_START_SEC, TYPED_WPM } from "../lib/grader";
+import { canSkipAudio, GRADER_EMAIL, GRADER_UID, isGraderUid, typedWords, TYPED_START_SEC, TYPED_WPM } from "../lib/grader";
 import { countFillers, timing } from "../lib/measures";
 
 test("only the fixed grader account is the grader", () => {
@@ -25,4 +25,12 @@ test("typed answers get speech-like timings, so the measures still work", () => 
 
 test("typed answers never get a slow start", () => {
   assert.ok(TYPED_START_SEC < 10); // the slow-start flag is over 10 seconds
+});
+
+test("only the test account can skip the question audio, and only while it plays", () => {
+  assert.equal(canSkipAudio(true, "speaking"), true);
+  for (const phase of ["gate", "loading", "listening", "processing", "ending", "failed", "error"]) {
+    assert.equal(canSkipAudio(true, phase), false, phase);
+  }
+  assert.equal(canSkipAudio(false, "speaking"), false); // a voice user's time to start counts from the end of the audio
 });

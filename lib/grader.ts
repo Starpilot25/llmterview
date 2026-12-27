@@ -12,6 +12,14 @@ export function isGraderUid(uid: string | null | undefined): boolean {
 }
 
 /**
+ * Skip audio is for the test account only (DECISIONS.md #92): it runs out of steps waiting for each question to
+ * be read out. For a voice user, "time to start" counts from the end of the audio, so they don't get it.
+ */
+export function canSkipAudio(typed: boolean, phase: string): boolean {
+  return typed && phase === "speaking";
+}
+
+/**
  * Typed answers start at this fixed point. The time before the first keystroke isn't used: an AI reviewer
  * types slowly, so every typed answer would otherwise be flagged "slow start" with a long silence.
  */
