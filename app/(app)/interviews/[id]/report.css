@@ -38,10 +38,19 @@
 /* ---------- Player ---------- */
 .ap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* One surface for the button, the timeline and the stats: the same inset box as everywhere else on the site. */
-.ap-panel { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; padding: 14px 16px 14px 8px; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--field); }
+.ap-panel { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 10px; padding: 14px 16px 14px 8px; border: 1px solid var(--outline-variant); border-radius: var(--r-md); background: var(--field); }
 .ap-panel.no-audio { grid-template-columns: minmax(0, 1fr); padding-left: 16px; }
 .ap-play { margin: 2px 0; align-self: start; }
 .ap-stats { grid-column: -2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; color: var(--on-surface-variant); }
+/* Measures popover: hangs from the panel, so it never runs off a narrow screen. */
+.ms-away { position: fixed; inset: 0; z-index: 40; }
+.ms { position: absolute; left: 16px; top: calc(100% + 4px); z-index: 41; width: min(340px, calc(100% - 32px)); padding: 16px; border-radius: var(--r-lg); color: var(--on-surface); }
+.ms dl { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.ms dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 12px; }
+.ms dt { font-weight: 600; }
+.ms dd { margin: 0; display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.ms .ms-more { display: block; flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--on-surface-variant); }
+.ms dl + .ms-more { margin-top: 12px; }
 .ap-clock { font-weight: 650; color: var(--on-surface); font-variant-numeric: tabular-nums; }
 .tl { position: relative; height: 48px; border-radius: var(--r-sm); touch-action: pan-y; }
 /* The line is solid as far as the recording goes, then dashed up to the minimum. */

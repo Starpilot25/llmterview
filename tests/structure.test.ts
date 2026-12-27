@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cleanRecommendation, gradedStructures, overallStructure, readGrade, structureScore, STRUCTURES, STRUCTURE_IDS, type StructureId } from "../lib/structure";
 import { questionsPrompt, reportPrompt } from "../lib/prompts";
 import { assembleReport, buildReportInput, reportSummary, validateRawReport } from "../lib/report";
-import { sanitizeSettings } from "../lib/settings";
+import { DEFAULT_SETTINGS, patchSettings, sanitizeSettings, SETTINGS_VERSION } from "../lib/settings";
 import type { Turn } from "../lib/types";
 
 const turn = (id: string, mainIndex: number, kind: Turn["kind"], text: string): Turn => ({
@@ -13,10 +13,27 @@ const turn = (id: string, mainIndex: number, kind: Turn["kind"], text: string): 
 const marks = (m: Record<string, string>) => ({ notGraded: null, parts: Object.entries(m).map(([part, mark]) => ({ part, mark, note: mark === "clear" ? null : "You left it vague." })) });
 const fixes = [1, 1, 1].map((answerNumber) => ({ answerNumber, text: "Say the result sooner." }));
 
-test("the setting is off unless it was turned on", () => {
-  assert.equal(sanitizeSettings({}).structureGrading, false);
-  assert.equal(sanitizeSettings({ structureGrading: "yes" }).structureGrading, false);
-  assert.equal(sanitizeSettings({ structureGrading: true }).structureGrading, true);
+test("the setting is on for new accounts, and an old saved choice is reset once", () => {
+  assert.deepEqual(sanitizeSettings(undefined), DEFAULT_SETTINGS);
+  assert.equal(DEFAULT_SETTINGS.structureGrading, true);
+  // Saved before the version existed: "off" may only mean another setting was saved
+  const old = { defaultLength: "standard", focusMode: true, repeatFeedback: false, structureGrading: false };
+  assert.deepEqual(sanitizeSettings(old), { ...DEFAULT_SETTINGS, defaultLength: "standard", focusMode: true, repeatFeedback: false });
+});
+
+test("turning the setting off after the reset sticks, whatever else is saved later", () => {
+  const off = patchSettings({ structureGrading: false }, { structureGrading: false });
+  assert.equal(off.structureGrading, false);
+  assert.equal(off.version, SETTINGS_VERSION);
+  assert.equal(sanitizeSettings(off).structureGrading, false);
+  assert.equal(patchSettings(off, { focusMode: true }).structureGrading, false);
+  assert.equal(patchSettings(off, { structureGrading: true }).structureGrading, true);
+});
+
+test("saving another setting completes the reset, and a request can't undo it", () => {
+  assert.equal(patchSettings({ structureGrading: false }, { focusMode: true }).structureGrading, true);
+  assert.equal(patchSettings(undefined, { version: 1, structureGrading: false }).structureGrading, false);
+  assert.deepEqual(patchSettings(undefined, null), DEFAULT_SETTINGS);
 });
 
 test("a missing or unknown pick becomes STAR, with STAR's own reason", () => {

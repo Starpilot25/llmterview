@@ -1,5 +1,5 @@
 // Deterministic measures from the spec's measure table. Pure functions, unit-tested in tests/measures.test.ts.
-import type { Word } from "./types";
+import type { TurnMeasures, Word } from "./types";
 
 export const FILLER_FLAG_PER_MIN = 5; // flagged when MORE than 5 per minute
 export const LENGTH_MIN_SEC = 30;
@@ -147,6 +147,26 @@ export function formatDuration(sec: number | null | undefined) {
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+export interface MeasureRow {
+  name: string;
+  value: string;
+  detail: string | null; // the words counted
+  goal: string;
+  flagged: boolean;
+}
+
+/** The spec's four measures for one answer, in words, for the Measures popover. */
+export function measureRows(m: TurnMeasures, hasMin: boolean): MeasureRow[] {
+  const max = formatDuration(m.lengthMaxSec ?? LENGTH_MAX_SEC);
+  const words = Object.entries(m.fillerBreakdown).map(([w, n]) => `“${w}” ×${n}`).join(", ");
+  return [
+    { name: "Filler words", value: `${m.fillerCount}${m.fillerPerMin === null ? "" : ` (${m.fillerPerMin} a minute)`}`, detail: words || null, goal: `${FILLER_FLAG_PER_MIN} a minute or fewer`, flagged: m.fillerFlagged },
+    { name: "Answer length", value: m.answerLengthSec === null ? "Not measured" : formatDuration(m.answerLengthSec), detail: null, goal: hasMin ? `${formatDuration(LENGTH_MIN_SEC)} to ${max}` : `${max} or less`, flagged: m.lengthFlagged },
+    { name: "Rambling", value: m.rambling ? "Yes" : "No", detail: null, goal: "Make each point once and reach a result", flagged: m.rambling },
+    { name: "Time to start", value: m.timeToStartSec === null ? "Not measured" : `${m.timeToStartSec} s`, detail: null, goal: `${START_MAX_SEC} seconds or less`, flagged: m.startFlagged },
+  ];
 }
 
 /** Loose match used to check that analyzer quotes really appear in the transcript. */

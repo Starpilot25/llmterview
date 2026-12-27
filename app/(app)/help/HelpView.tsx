@@ -171,7 +171,7 @@ export function HelpView({ rules }: { rules: InterviewRules }) {
             {rules.countHesitations ? "Sounds like “hmm” and “er” count as fillers too" : "Sounds like “hmm” and “er” are listed separately"}, but transcription often misses them. Fillers are counted in English only. If you stutter, you can turn off notes about repeated words in <Link href="/settings#advanced">Settings</Link>.
           </p>
           <p className="muted small">
-            The report also recommends a structure for each answer, such as STAR or SOAR. To get hints during the interview and a grade, turn on “Answer structure hints and grade” in <Link href="/settings#advanced">Settings</Link>.
+            The report also recommends a structure for each answer, such as STAR or SOAR. You can get a hint under each question during the interview, and the report grades how closely you followed it. To turn that off, use “Answer structure hints and grade” in <Link href="/settings#advanced">Settings</Link>.
           </p>
         </section>
 

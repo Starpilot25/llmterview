@@ -14,7 +14,7 @@ npm test
 
 | File | Covers |
 |---|---|
-| `tests/measures.test.ts` | Filler counting, per-minute rates, flags, time limits and "+2 minutes" |
+| `tests/measures.test.ts` | Filler counting, per-minute rates, flags, time limits and "+2 minutes", the values in the Measures popover |
 | `tests/tone.test.ts` | Shouting from loudness versus the mic-check level, words-plus-volume rule, warn-then-end for insults, no nagging, coherent spoken intros for every combination, composure notes |
 | `tests/safety.test.ts` | Repeat requests (including answers that only *mention* repeating), injection patterns, fencing, follow-up and question checks, duplicate-question guard, word error rate |
 | `tests/privacy-cap.test.ts` | Daily limit can't be dodged by changing time zones, team-only fields never reach a regular user's page, camera and microphone allowed by the site's headers |
@@ -22,7 +22,7 @@ npm test
 | `tests/refund.test.ts` | A failed interview gives the daily slot back only when an AI error really stopped it |
 | `tests/languages.test.ts` | Language choices, expected words, answers in a language that isn't on, putting "um" and "uh" back, quotes and translations in any alphabet |
 | `tests/speech.test.ts` | Answers with only sounds, the second-transcription check, parts that may be misheard, counting repeated sounds and words, extra filler sounds, the stuttering setting |
-| `tests/structure.test.ts` | Structure grading: off unless turned on, STAR as the fallback, full, half or no credit per part, ungraded answers left out of the average, the prompt and saved grade only when on |
+| `tests/structure.test.ts` | Structure grading: on by default, older saved choices reset once, a later "off" kept, STAR as the fallback, full, half or no credit per part, ungraded answers left out of the average, the prompt and saved grade only when on |
 
 ## 2. Evaluation suite
 
@@ -75,7 +75,8 @@ Run these on the live site after a release. For each one, write down what happen
 | 10 | **Tone** (with Comments on in Team view → Interview rules; it's off by default): in one interview, raise your voice and say "this question is pointless"; in the next answer, say a few random words | Before the next question the interviewer says "Please calm down and lower your voice. Let's continue.", then "I didn't follow that answer…". The report has a Composure card. Speaking loudly but politely does nothing. |
 | 11 | **Delete an interview** | It's gone from History, and its audio links stop working. |
 | 12 | **AI grader sign-in**: open `/grader` signed out. Enter a wrong key, then the class key. | Wrong key: "That key isn't right." and you stay signed out. Class key: signed in as AI Grader; the recording notice, then Setup with "Test account: no daily limit." and no microphone check. The interview has a text box; typed answers get follow-ups and a report, and History and Delete work. No Team link anywhere. |
-| 12 | **Structure hint and grade**: turn on "Answer structure hints and grade" in Settings → Advanced, start a Short interview, press **Show suggested structure** under the first question only, then answer every question with all its parts | The hint appears only after the press, and nothing about it is spoken. The follow-up to that question uses the same structure. The report shows a structure score at the top, with each answer's parts marked clear, partial or missing. An answer with no real content shows "Not graded" and is left out of the average. History's progress chart shows the structure strip. Then turn the setting off and start another interview: the report shows the recommended structure and its steps, with no grade. |
+| 13 | **Structure hint and grade**: check that "Answer structure hints and grade" is on in Settings → Advanced without touching it, start a Short interview, press **Show suggested structure** under the first question only, then answer every question with all its parts | The hint appears only after the press, and nothing about it is spoken. The follow-up to that question uses the same structure. The report shows a structure score at the top, with each answer's parts marked clear, partial or missing. An answer with no real content shows "Not graded" and is left out of the average. History's progress chart shows the structure strip. Then turn the setting off, change another setting, reload (it should still be off) and start another interview: the report shows the recommended structure and its steps, with no grade. |
+| 14 | **Measures popover**: in a report, press **Measures** beside an answer's clock, then Escape | It shows filler words (count, rate and words), answer length, rambling and time to start, with their goals. Escape closes it and returns focus to the button. |
 
 ## 5. Peer testing
 

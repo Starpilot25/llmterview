@@ -7,6 +7,7 @@ import { formatDuration, lengthMax } from "@/lib/measures";
 import { buildTimeline, findWords, sentences, type Span, type Timeline } from "@/lib/timeline";
 import type { ViewTurn, ViewWord } from "@/lib/turnPrivacy";
 import type { TurnMeasures } from "@/lib/types";
+import { MeasuresPopover } from "./MeasuresPopover";
 
 let current: HTMLAudioElement | null = null; // only one recording plays at a time on the page
 let latest: object | null = null; // the last one asked for, in case two are loading
@@ -258,6 +259,7 @@ export function AnswerPlayer({ turn: t, src, label, measures, quote, hasMin, cou
         ) : null}
         <div className="ap-stats">
           <span><span className="ap-clock">{clock}</span>{tl.wordsPerMin !== null ? ` · ${tl.wordsPerMin} words/min` : null}</span>
+          {measures ? <MeasuresPopover measures={measures} hasMin={hasMin} typed={!!t.typed} label={label} /> : null}
           {children}
           {clip.state === "failed" ? <span role="alert" style={{ color: "var(--error)" }}>Couldn&apos;t play this recording. Try again.</span> : null}
         </div>

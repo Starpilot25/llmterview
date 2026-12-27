@@ -77,3 +77,28 @@ test("a quote tidied of stuttering is matched, and shown as it was said", () => 
   assert.equal(spokenQuote("I was the captain of our robotics team", said), null);
   assert.equal(spokenQuote("we won", said), null);
 });
+
+import { measureRows } from "../lib/measures";
+import type { TurnMeasures } from "../lib/types";
+
+const measured: TurnMeasures = {
+  turnId: "t00", kind: "question", fillerCount: 5, fillerPerMin: 6.2, fillerFlagged: true, fillerBreakdown: { um: 4, like: 1 },
+  answerLengthSec: 48, lengthFlagged: false, lengthMaxSec: 120, rambling: false, ramblingQuote: null, ramblingReason: null, timeToStartSec: 2.3, startFlagged: false,
+};
+
+test("the Measures popover shows the spec's four measures, with what was counted", () => {
+  assert.deepEqual(measureRows(measured, true), [
+    { name: "Filler words", value: "5 (6.2 a minute)", detail: "“um” ×4, “like” ×1", goal: "5 a minute or fewer", flagged: true },
+    { name: "Answer length", value: "0:48", detail: null, goal: "0:30 to 2:00", flagged: false },
+    { name: "Rambling", value: "No", detail: null, goal: "Make each point once and reach a result", flagged: false },
+    { name: "Time to start", value: "2.3 s", detail: null, goal: "10 seconds or less", flagged: false },
+  ]);
+});
+
+test("the popover follows the answer's own limits, and says so when something wasn't measured", () => {
+  const [fillers, length, rambling, start] = measureRows({ ...measured, fillerCount: 0, fillerPerMin: null, fillerFlagged: false, fillerBreakdown: {}, answerLengthSec: null, lengthMaxSec: 200, rambling: true, timeToStartSec: null }, false);
+  assert.deepEqual([fillers.value, fillers.detail], ["0", null]);
+  assert.deepEqual([length.value, length.goal], ["Not measured", "3:20 or less"]);
+  assert.deepEqual([rambling.value, rambling.flagged], ["Yes", true]);
+  assert.equal(start.value, "Not measured");
+});
