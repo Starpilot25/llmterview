@@ -6,6 +6,14 @@ The spec (`AI_Interview_Simulator_v1_Spec.md`) and the homework brief leave some
 
 Deviations are allowed if each one is listed with a reason. This list compares the code and the live Interview rules with `specs.md` (the v1 spec) as of Dec 26, 2026. It was made by reading the code; the acceptance checks weren't rerun on the live site. Numbers like #48 point to the full entry further down.
 
+**In short:**
+
+- **Follow-ups and endings:** follow-ups are asked only when an answer needs one, the interviewer may comment on tone, and an interview can end after repeated nonsense, silence or insults, or at once after a threat (DEV-1 to DEV-4, DEV-6, DEV-8).
+- **More control for the user:** asking to repeat, explain or skip a question, optional extra time, and phone support (DEV-7, DEV-9, DEV-13).
+- **A richer report:** more filler sounds, problems marked on a timeline, delivery notes, and a structure hint and grade (DEV-5, DEV-10, DEV-17, DEV-18).
+- **Limits, failures and privacy:** a retry can push a report past 60 seconds, small optional checks can fail quietly, the daily limit can't be reset by changing time zone, and a public Privacy page offers full erasure (DEV-11, DEV-12, DEV-14, DEV-15).
+- **Extra pages and the test account:** Help, Settings and team pages, and a sign-in for the course's AI reviewer (DEV-16, DEV-19).
+
 **Set by the team on the Interview rules page** (Team view → Interview rules, live since Dec 25, for new interviews). These differ from the defaults in `lib/rules.ts`. "Flag follow-ups under 30 seconds" is on, as the spec says.
 
 | ID | Spec | What LLMterview does | Why |
@@ -150,3 +158,4 @@ Deviations are allowed if each one is listed with a reason. This list compares t
 | 91 | Measures popover | Chosen by NightScript, Dec 26, to keep the report page clean. A **Measures** button beside each player's clock opens the four values from the spec (filler count and rate with the words counted, answer length, rambling, time to start), each with its goal and whether it's flagged. For the AI Grader's typed answers it says the times are estimated. |
 | 92 | Skip audio, test account only | Chosen by NightScript, Dec 26. The AI reviewer ran out of steps waiting for each question to finish playing, so it never reached the report, History or Delete. While the interviewer speaks, the AI Grader account gets a **Skip audio** button that stops the voice and opens the answer box. If the voice is still loading, it is skipped as soon as it arrives, so a voice failure is still handled as usual. Its measures don't change, because typed answers already start at a fixed 1 second (#89). Voice users don't get the button: for them the end of the audio is what "time to start" counts from. |
 | 93 | Interview screen cleanup | From the AI reviewer's notes, Dec 26. The previous answer (typed text or live transcript) is cleared when the interviewer starts the next question; it used to stay until the audio finished. The tips under the buttons are one line, with the phrases a user can say under **More tips**. |
+| 94 | Interview length on Setup | Each option shows its own time ("3 questions, 10–15 min", "5 questions, 15–25 min"). It used to be one sentence that changed with the choice, and the AI reviewer took it for a fixed estimate. The reviewer also called starting slow. The logs don't show that: over all 33 interviews up to Dec 26, the first question was ready about 2.0 seconds after Start (median), 4.7 at most, so no progress estimate was added. That excludes loading the interview page. |

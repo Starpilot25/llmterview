@@ -15,6 +15,7 @@ npm test
 | File | Covers |
 |---|---|
 | `tests/measures.test.ts` | Filler counting, per-minute rates, flags, time limits and "+2 minutes", the values in the Measures popover |
+| `tests/setup.test.ts` | The questions and time shown on each length option |
 | `tests/tone.test.ts` | Shouting from loudness versus the mic-check level, words-plus-volume rule, warn-then-end for insults, no nagging, coherent spoken intros for every combination, composure notes |
 | `tests/safety.test.ts` | Repeat requests (including answers that only *mention* repeating), injection patterns, fencing, follow-up and question checks, duplicate-question guard, word error rate |
 | `tests/privacy-cap.test.ts` | Daily limit can't be dodged by changing time zones, team-only fields never reach a regular user's page, camera and microphone allowed by the site's headers |

@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { api, Banner } from "@/components/ui";
 import { TextField } from "@/components/TextField";
 import { MIC_PREF_KEY } from "@/lib/settings";
+import { lengthNote } from "@/lib/types";
 import { checkSupport, getMic, listMics, micHelpKind, startLoudness, unlockAudio, VOICE_BASELINE_KEY, watchLevel, type MicError, type SupportResult } from "@/lib/client/audio";
 import { baselineFrom } from "@/lib/tone";
 import { LanguagePicker, useLanguages } from "./LanguagePicker";
@@ -245,15 +246,15 @@ export function SetupClient({ initialLength = "short", initialRole = "", followu
           <LanguagePicker {...langs} />
           <div className="field">
             <label id="len-label">Length</label>
-            <div className="segmented" role="group" aria-labelledby="len-label">
+            <div className="segmented" role="group" aria-labelledby="len-label" style={{ maxWidth: 600 }}>
               <button type="button" aria-pressed={length === "short"} onClick={() => setLength("short")}>
-                {length === "short" ? <Icon name="check" size={18} /> : null}Short <span className="sub">3 questions</span>
+                {length === "short" ? <Icon name="check" size={18} /> : null}Short <span className="sub">{lengthNote("short")}</span>
               </button>
               <button type="button" aria-pressed={length === "standard"} onClick={() => setLength("standard")}>
-                {length === "standard" ? <Icon name="check" size={18} /> : null}Standard <span className="sub">5 questions</span>
+                {length === "standard" ? <Icon name="check" size={18} /> : null}Standard <span className="sub">{lengthNote("standard")}</span>
               </button>
             </div>
-            <span className="help">{followupText} Plan on about {length === "short" ? "10–15" : "15–25"} minutes.</span>
+            <span className="help">{followupText}</span>
           </div>
         </section>
 

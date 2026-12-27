@@ -10,6 +10,10 @@ export type TurnKind = "question" | "followup";
 export type AiStep = "question" | "follow-up" | "transcription" | "speech" | "report" | "evaluation" | "tone" | "rephrase" | "languages" | "terms";
 
 export const QUESTIONS_FOR: Record<Length, number> = { short: 3, standard: 5 };
+/** About how long each length takes, in minutes. \u2060 (word joiner) keeps the range on one line. */
+export const MINUTES_FOR: Record<Length, string> = { short: "10–\u206015", standard: "15–\u206025" };
+/** What each length option says on Setup, so both times can be compared before choosing. If it wraps, it wraps after the comma. */
+export const lengthNote = (l: Length) => `${QUESTIONS_FOR[l]}\u00a0questions, ${MINUTES_FOR[l]}\u00a0min`;
 export const DAILY_CAP = 3;
 export const ANSWER_WARN_SEC = 150; // 2:30
 export const ANSWER_MAX_SEC = 180; // 3:00
